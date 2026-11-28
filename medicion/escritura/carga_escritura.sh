@@ -6,7 +6,7 @@ cd "$RAIZ"
 SAL="${RESULTADOS_DIR:-$RAIZ/resultados}"
 mkdir -p "$SAL/logs" "$SAL/niveles"
 if [ "${LIMPIAR_PREVIO:-0}" = 1 ]; then
-  docker rm -f sv-pg sv-correo sv-antes sv-despues > /dev/null 2>&1
+  docker rm -f sv-pg sv-correo sv-antes sv-despues sv-lb sv-despues-2 sv-despues-3 sv-despues-4 sv-despues-5 > /dev/null 2>&1
   docker network rm sv-net > /dev/null 2>&1
 fi
 
@@ -39,6 +39,7 @@ USUARIO="medicion"
 CLAVE="$(openssl rand -hex 12)"
 LAB_DIR="$RAIZ/medicion/laboratorio"
 . "$LAB_DIR/imagenes.sh"
+. "$LAB_DIR/instancias.sh"
 entrada_evento() { [ -n "${GITHUB_EVENT_PATH:-}" ] && [ -f "$GITHUB_EVENT_PATH" ] && jq -r --arg k "$1" '.inputs[$k] // empty' "$GITHUB_EVENT_PATH" 2> /dev/null; true; }
 PERFIL_LAB="${PERFIL_LAB:-$(entrada_evento perfil)}"
 PERFIL_LAB="${PERFIL_LAB:-CAPACIDAD-2G}"
@@ -140,7 +141,7 @@ aplicar_perfil() {
       PERFIL_EFECTIVO="PRODUCCION-512M"
       [ "$CPUS" = 1 ] || PERFIL_EFECTIVO="PRODUCCION-512M (CPU $CPUS, la de Render es una fracción no verificada)"
       [ -n "$(flags_de "$DESPUES_DIR")" ] || fallo "el perfil PRODUCCION-512M necesita ENV JAVA_OPTS en $DESPUES_DIR/Dockerfile"
-      [ -z "${VARIANTES:-}" ] || fallo "el perfil PRODUCCION-512M no se combina con VARIANTES: cada variante define su propia JVM"
+      [ -z "${VARIANTES:-}" ] || [ "$MODO_INSTANCIAS" = 1 ] || fallo "el perfil PRODUCCION-512M no se combina con VARIANTES: cada variante define su propia JVM"
       [ "${MODO_SEGURIDAD:-0}" = 0 ] && [ -z "${ESCENARIO_VISUAL:-}" ] && [ "${MODO_CORTE:-0}" = 0 ] \
         || fallo "el perfil PRODUCCION-512M solo aplica a los niveles de carga, no a las pruebas de seguridad, visuales ni de corte" ;;
     EXP-HEAP-*M)
@@ -248,7 +249,7 @@ registrar_imagenes() {
   local ref digest repo_digests
   {
     echo "imágenes fijadas por digest (referencia; id local):"
-    for ref in "$IMG_POSTGRES" "$IMG_PYTHON" "$IMG_MAVEN" "$IMG_JRE"; do
+    for ref in "$IMG_POSTGRES" "$IMG_PYTHON" "$IMG_MAVEN" "$IMG_JRE" $([ "$MODO_INSTANCIAS" = 1 ] && echo "$IMG_HAPROXY"); do
       descargar_imagen "$ref"
       digest="${ref#*@}"
       repo_digests="$(docker image inspect "$ref" --format '{{join .RepoDigests ","}}')"
@@ -409,11 +410,12 @@ correos_recibidos() { docker logs sv-correo 2>&1 | grep -c '^MSG'; }
 
 iniciar_backend() {
   local v="$1" ddl="$2" cpus="$3" mem="$4" pin="$5"
-  docker rm -f "sv-$v" > /dev/null 2>&1 || true
-  docker run -d --name "sv-$v" --network sv-net $pin --cpus "$cpus" --memory "$mem" --memory-swap "$mem" -p "127.0.0.1:$PUERTO:8080" \
+  local nombre="${NOMBRE_CONTENEDOR:-sv-$v}" puerto="${PUERTO_HOST:-$PUERTO}"
+  docker rm -f "$nombre" > /dev/null 2>&1 || true
+  docker run -d --name "$nombre" --network sv-net $pin --cpus "$cpus" --memory "$mem" --memory-swap "$mem" -p "127.0.0.1:$puerto:8080" \
     -e DATABASE_URL="jdbc:postgresql://sv-pg:5432/$v" -e DB_USERNAME=postgres -e DB_PASSWORD="$PGPASS" -e DB_SSL_MODE=disable \
     -e DB_POOL_MAX_SIZE="$POOL" -e DB_POOL_MIN_IDLE=2 -e JPA_DDL_AUTO="$ddl" -e FLYWAY_ENABLED=false \
-    -e JWT_PRIVATE_KEY=file:/app/keys/private_key.pem -e JWT_PUBLIC_KEY=file:/app/keys/public_key.pem \
+    -e "JWT_PRIVATE_KEY=${JWT_PRIVADA_LAB:-file:/app/keys/private_key.pem}" -e "JWT_PUBLIC_KEY=${JWT_PUBLICA_LAB:-file:/app/keys/public_key.pem}" \
     -e SUPABASE_URL=http://supabase-desactivado.local -e SUPABASE_SERVICE_ROLE_KEY=desactivado -e SUPABASE_BUCKET=desactivado \
     -e MAIL_HOST=sv-correo -e MAIL_PORT=2525 -e MAIL_USERNAME=desactivado -e MAIL_PASSWORD=desactivado -e MAIL_FROM=medicion@softvet.local \
     -e MANAGEMENT_HEALTH_MAIL_ENABLED=false -e APP_URL=http://localhost -e CORS_ALLOWED_ORIGINS=http://localhost \
@@ -421,13 +423,14 @@ iniciar_backend() {
     -e COOKIE_SECURE=false -e COOKIE_SAME_SITE=Lax -e TRUSTED_PROXY_COUNT=1 -e SWAGGER_ENABLED=false -e REMINDERS_CRON="0 0 0 1 1 *" \
     -e IA_RADIOGRAFIA_URL=http://ia-desactivada.local -e IA_LABORATORIO_URL=http://ia-desactivada.local -e IA_DIAGNOSTICO_URL=http://ia-desactivada.local \
     ${ENV_EXTRA_BACKEND:+-e $ENV_EXTRA_BACKEND} ${LOG_HIKARI:+-e LOGGING_LEVEL_COM_ZAXXER_HIKARI=DEBUG} \
+    ${ENV_MULTI[@]+"${ENV_MULTI[@]}"} \
     "sv-backend:$v" > /dev/null
 }
 
 esperar_salud() {
-  local t0; t0="$(date +%s)"
+  local t0 p="${1:-$PUERTO}"; t0="$(date +%s)"
   for i in $(seq 1 150); do
-    if curl -fsS --max-time 2 "http://127.0.0.1:$PUERTO/api/v1/actuator/health" > /dev/null 2>&1; then
+    if curl -fsS --max-time 2 "http://127.0.0.1:$p/api/v1/actuator/health" > /dev/null 2>&1; then
       echo $(( $(date +%s) - t0 ))
       return 0
     fi
@@ -732,6 +735,12 @@ correr_nivel_escritura() {
   [ "$prefijo" != "$v" ] && etq_caja="${prefijo}-${nivel}"
   opciones_jvm "$config"
   ENV_EXTRA_BACKEND="$envx"
+  local n_inst=1 evento_inst="" inst url_k6="http://127.0.0.1:$PUERTO" muestreador_bloq="" muestreador_conex="" muestreadores_extra="" i
+  if [ "$MODO_INSTANCIAS" = 1 ] && inst="$(prefijo_instancias "$prefijo")"; then
+    evento_inst="${inst% *}"
+    n_inst="${inst#* }"
+    definir_env_multi "$evento_inst"
+  fi
   if [ "$RESET_BASE" = 1 ]; then reiniciar_base "$v" "$prep" "$etiqueta"; fi
   docker exec sv-pg psql -U postgres -d "$v" -tAc "SELECT 'plan_cache_mode=' || current_setting('plan_cache_mode') || ' jit=' || current_setting('jit')" > "$SAL/niveles/config_bd_${etiqueta}.txt" 2> /dev/null || true
   log "[$v] nivel $nivel (config $config, $etiqueta): arrancando el backend ($CPUS CPU, $MEMORIA)"
@@ -765,6 +774,22 @@ correr_nivel_escritura() {
     muestreador_pgact=$!
   fi
   registrar_io "$v" "$etiqueta" antes
+  if [ "$n_inst" -gt 1 ]; then
+    log "[$v] $n_inst instancias detrás del balanceador (evento: $evento_inst)"
+    levantar_instancias_extra "$v" "$n_inst"
+    levantar_balanceador "$v" "$n_inst" "$etiqueta"
+    sleep 6
+    reposo_instancias "$v" "$n_inst" "$etiqueta"
+    url_k6="http://127.0.0.1:$PUERTO_LB"
+    muestrear_bloqueos "$v" "$SAL/niveles/bloqueos_${etiqueta}.csv" &
+    muestreador_bloq=$!
+    muestrear_conexiones "$v" "$SAL/niveles/conexiones_${etiqueta}.csv" &
+    muestreador_conex=$!
+    for i in $(seq 2 "$n_inst"); do
+      muestrear "$(nombre_instancia "$v" "$i")" "$SAL/niveles/stats_${etiqueta}_i$i.csv" &
+      muestreadores_extra="$muestreadores_extra $!"
+    done
+  fi
   vigilante=""
   if [ "$ABORTAR_SI_CAE" = 1 ]; then
     vigilar_backend "$v" "$etiqueta" &
@@ -780,20 +805,24 @@ correr_nivel_escritura() {
   log "[$v] nivel $nivel: k6 con hasta $nivel usuarios (subida $rampa, sostenido $mantener)"
   local evento_caos="" pid_caos=""
   case "$prefijo" in caos_*) evento_caos="${prefijo#caos_}"; evento_caos="${evento_caos%_antes}"; evento_caos="${evento_caos%_despues}"; evento_caos="${evento_caos%_rapido}"; evento_caos="${evento_caos%_medio}" ;; esac
-  if [ -n "$evento_caos" ]; then
+  if [ -n "$evento_inst" ]; then
+    log "[$v] evento programado con $n_inst instancias: $evento_inst a los ${ESPERA_CAOS:-150} s del inicio de la carga"
+    evento_instancias "$v" "$etiqueta" "$evento_inst" "$n_inst" "${ESPERA_CAOS:-150}" &
+    pid_caos=$!
+  elif [ -n "$evento_caos" ]; then
     log "[$v] evento de caos programado: $evento_caos a los ${ESPERA_CAOS:-150} s del inicio de la carga"
     caos_en_segundo_plano "$v" "$etiqueta" "$evento_caos" "${ESPERA_CAOS:-150}" &
     pid_caos=$!
   fi
   $PIN_K6 env K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_PERIOD=5s K6_WEB_DASHBOARD_EXPORT="$SAL/niveles/panel_k6_${etiqueta}.html" \
     k6 run --quiet --out "csv=$SAL/niveles/k6_${etiqueta}.csv" \
-    -e BASE_URL="http://127.0.0.1:$PUERTO" -e SLUG="$SLUG" -e USUARIO="$USUARIO" -e CLAVE="$CLAVE" -e IDS="$ids" \
+    -e BASE_URL="$url_k6" -e SLUG="$SLUG" -e USUARIO="$USUARIO" -e CLAVE="$CLAVE" -e IDS="$ids" \
     -e CUENTA_BASE="$base_cuenta" -e U_BASE="$base_u" -e ITER_POR_VU="$ITER_POR_VU" -e ETIQUETA_NIVEL="$etq_caja" -e NIVEL="$nivel" -e RAMPA="$rampa" -e MANTENER="$mantener" \
     -e PAUSA_S="$PAUSA_S" -e SEMILLA="$SEMILLA" -e PESOS_ACCIONES="$PESOS_ACCIONES" -e TIMEOUT="$TIMEOUT_HTTP" -e SALIDA="$SAL/niveles/k6_${etiqueta}.json" \
     "$RAIZ/medicion/escritura/carga_escrituras.js" > "$SAL/logs/k6_${etiqueta}.log" 2>&1
   codigo=$?
   [ -n "$pid_caos" ] && wait "$pid_caos"
-  kill "$muestreador" "$muestreador_pg" $muestreador_gen $muestreador_jvm $muestreador_pgact $vigia_hilos 2> /dev/null; wait "$muestreador" "$muestreador_pg" $muestreador_gen $muestreador_jvm $muestreador_pgact $vigia_hilos 2> /dev/null
+  kill "$muestreador" "$muestreador_pg" $muestreador_gen $muestreador_jvm $muestreador_pgact $vigia_hilos $muestreador_bloq $muestreador_conex $muestreadores_extra 2> /dev/null; wait "$muestreador" "$muestreador_pg" $muestreador_gen $muestreador_jvm $muestreador_pgact $vigia_hilos $muestreador_bloq $muestreador_conex $muestreadores_extra 2> /dev/null
   [ -n "$vigilante" ] && { kill "$vigilante" 2> /dev/null; wait "$vigilante" 2> /dev/null; }
   registrar_io "$v" "$etiqueta" despues
   caida=""
@@ -829,6 +858,8 @@ correr_nivel_escritura() {
   info_consentimiento "$v" > "$SAL/niveles/consentimiento_despues_${etiqueta}.json" 2> /dev/null || true
   docker exec sv-pg psql -U postgres -d "$v" -tAc "SELECT json_build_object('llamadas', coalesce(sum(calls), 0), 'total_ms', coalesce(round(sum(total_exec_time)::numeric, 0), 0), 'media_ms', coalesce(round((sum(total_exec_time) / nullif(sum(calls), 0))::numeric, 2), 0)) FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '$v') AND query ILIKE '%consentimiento_datos%'" > "$SAL/niveles/sql_consentimiento_${etiqueta}.json" 2> /dev/null || true
   docker logs --since "$inicio_iso" sv-pg 2>&1 | head -c 600000 | gzip > "$SAL/niveles/plan_pg_${etiqueta}.log.gz" || true
+  [ "$n_inst" -gt 1 ] && recoger_instancias "$v" "$n_inst" "$etiqueta"
+  ENV_MULTI=()
   detener_backend "$v" "carga_${etiqueta}"
   if [ "$NMT" = 1 ]; then
     sed -n '/^Native Memory Tracking:/,$p' "$SAL/logs/backend_carga_${etiqueta}.log" > "$SAL/niveles/nmt_${etiqueta}.txt"
@@ -869,6 +900,9 @@ verificar_k6
 registrar_entorno
 registrar_topologia
 fijar_dockerfile
+if [ "${JWT_INLINE:-0}" = 1 ]; then
+  preparar_llaves_inline "$DESPUES_DIR" || fallo "no se encontraron las llaves de prueba para pasarlas por variable de entorno"
+fi
 registrar_imagenes
 registrar_herramientas_java
 construir_imagenes
@@ -974,6 +1008,11 @@ else
   python3 "$RAIZ/medicion/escritura/resumen_carga.py" "$SAL" > "$SAL/logs/resumen_carga.log" 2>&1 \
     && cat "$SAL/RESUMEN_FASE2B.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" \
     || log "no se pudo generar el resumen global (ver logs/resumen_carga.log)"
+fi
+if [ "$MODO_INSTANCIAS" = 1 ]; then
+  python3 "$LAB_DIR/resumen_instancias.py" "$SAL" > "$SAL/logs/resumen_instancias.log" 2>&1 \
+    && cat "$SAL/RESUMEN_INSTANCIAS.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" \
+    || log "no se pudo generar el resumen de instancias (ver logs/resumen_instancias.log)"
 fi
 python3 "$LAB_DIR/informe_laboratorio.py" "$SAL" > "$SAL/logs/informe_laboratorio.log" 2>&1 \
   && cat "$SAL/SALUD_LABORATORIO.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" \

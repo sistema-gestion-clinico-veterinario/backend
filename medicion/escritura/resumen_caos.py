@@ -24,6 +24,11 @@ NOMBRES = {
     'caos_bd_parada_medio': f'PostgreSQL detenido {PARADA} s, código con 503 y espera de conexión de 10 s',
     'caos_bd_kill_checkpoint': 'Caída abrupta de PostgreSQL tras un CHECKPOINT',
     'caos_backend_kill': 'Caída abrupta del backend (SIGKILL) y arranque',
+    'caos_instancias_kill_n2': '2 instancias: caída abrupta de una (SIGKILL)',
+    'caos_instancias_term_n2': '2 instancias: apagado ordenado de una (SIGTERM)',
+    'caos_instancias_kill_volver_n2': '2 instancias: caída abrupta de una y regreso a los 60 s',
+    'caos_instancias_kill_n3': '3 instancias: caída abrupta de una (SIGKILL)',
+    'caos_instancias_sincaida_n2': '2 instancias sin caída (verificaciones)',
 }
 CUBO_S = 5
 
