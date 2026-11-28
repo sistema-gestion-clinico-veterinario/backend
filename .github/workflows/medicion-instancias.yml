@@ -76,15 +76,16 @@ jobs:
       - name: Descargar el arnés de medición
         uses: actions/checkout@v4
 
-      - name: Ejecutar las pruebas
+      - name: Ejecutar las pruebas con un entorno limpio (sin las variables del flujo)
         run: |
-          python3 medicion/laboratorio/pruebas/prueba_laboratorio.py
-          python3 medicion/laboratorio/pruebas/prueba_comparacion.py
-          python3 medicion/laboratorio/pruebas/prueba_investigacion.py
-          python3 medicion/laboratorio/pruebas/prueba_diagnostico.py
-          python3 medicion/laboratorio/pruebas/prueba_instancias.py
-          bash medicion/laboratorio/pruebas/prueba_arnes.sh
-          bash medicion/laboratorio/pruebas/prueba_instancias.sh
+          limpio() { env -i PATH="$PATH" HOME="$HOME" "$@"; }
+          limpio python3 medicion/laboratorio/pruebas/prueba_laboratorio.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_comparacion.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_investigacion.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_diagnostico.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_instancias.py
+          limpio bash medicion/laboratorio/pruebas/prueba_arnes.sh
+          limpio bash medicion/laboratorio/pruebas/prueba_instancias.sh
 
   humo:
     name: Humo con 2 instancias (caída, regreso y tareas)

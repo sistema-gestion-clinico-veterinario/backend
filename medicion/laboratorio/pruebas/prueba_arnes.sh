@@ -44,7 +44,9 @@ aplicar_perfil
 igual "PRODUCCION-512M fija memoria, heap y configuración" "$MEMORIA/$XMX/$CFG_NIVEL/$CFG_CONTROL/$CPUS_PREP/$MEM_PREP" "512m/192m/P/P/1/2g"
 
 PERFIL_LAB=PRODUCCION-512M; MEMORIA=2g; XMX=1g; DESPUES_DIR="$FIX"
-( VARIANTES="D:a F:b" aplicar_perfil ) > /dev/null 2>&1 && mal "PRODUCCION-512M con VARIANTES debe fallar" || ok "PRODUCCION-512M con VARIANTES falla"
+( MODO_INSTANCIAS=0 VARIANTES="D:a F:b" aplicar_perfil ) > /dev/null 2>&1 && mal "PRODUCCION-512M con VARIANTES debe fallar" || ok "PRODUCCION-512M con VARIANTES falla"
+( unset MODO_INSTANCIAS; VARIANTES="D:a F:b" aplicar_perfil ) > /dev/null 2>&1 && mal "PRODUCCION-512M con VARIANTES y sin modo definido debe fallar" || ok "PRODUCCION-512M con VARIANTES y sin modo definido falla"
+( MODO_INSTANCIAS=1 VARIANTES="P:caos_instancias_kill_n2" aplicar_perfil ) > /dev/null 2>&1 && ok "PRODUCCION-512M admite VARIANTES solo en el modo de instancias" || mal "PRODUCCION-512M debe admitir VARIANTES en el modo de instancias"
 ( MODO_CORTE=1 aplicar_perfil ) > /dev/null 2>&1 && mal "PRODUCCION-512M con corte debe fallar" || ok "PRODUCCION-512M con corte falla"
 ( ESCENARIO_VISUAL=caida aplicar_perfil ) > /dev/null 2>&1 && mal "PRODUCCION-512M con visual debe fallar" || ok "PRODUCCION-512M con visual falla"
 ( DESPUES_DIR="$TMP" aplicar_perfil ) > /dev/null 2>&1 && mal "PRODUCCION-512M sin Dockerfile debe fallar" || ok "PRODUCCION-512M sin Dockerfile falla"
@@ -108,7 +110,7 @@ opciones_jvm H
 case "$JAVA_OPTS_LAB" in *"-XX:NativeMemoryTracking=summary"*"-XX:+PrintNMTStatistics") ok "NMT se añade solo cuando se pide" ;; *) mal "NMT: $JAVA_OPTS_LAB" ;; esac
 NMT_OPCIONES=""
 PERFIL_LAB=EXP-HEAP-abcM; ( aplicar_perfil ) > /dev/null 2>&1 && mal "perfil experimental inválido debe fallar" || ok "perfil experimental inválido falla"
-PERFIL_LAB=EXP-HEAP-256M; ( VARIANTES="D:a" aplicar_perfil ) > /dev/null 2>&1 && mal "EXP-HEAP con VARIANTES debe fallar" || ok "EXP-HEAP con VARIANTES falla"
+PERFIL_LAB=EXP-HEAP-256M; ( MODO_INSTANCIAS=1 VARIANTES="D:a" aplicar_perfil ) > /dev/null 2>&1 && mal "EXP-HEAP con VARIANTES debe fallar" || ok "EXP-HEAP con VARIANTES falla, también con el modo de instancias"
 XMX=1g; MEMORIA=2g
 
 mkdir -p "$TMP/niveles"

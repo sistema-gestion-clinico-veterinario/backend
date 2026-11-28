@@ -141,7 +141,7 @@ aplicar_perfil() {
       PERFIL_EFECTIVO="PRODUCCION-512M"
       [ "$CPUS" = 1 ] || PERFIL_EFECTIVO="PRODUCCION-512M (CPU $CPUS, la de Render es una fracción no verificada)"
       [ -n "$(flags_de "$DESPUES_DIR")" ] || fallo "el perfil PRODUCCION-512M necesita ENV JAVA_OPTS en $DESPUES_DIR/Dockerfile"
-      [ -z "${VARIANTES:-}" ] || [ "$MODO_INSTANCIAS" = 1 ] || fallo "el perfil PRODUCCION-512M no se combina con VARIANTES: cada variante define su propia JVM"
+      [ -z "${VARIANTES:-}" ] || [ "${MODO_INSTANCIAS:-0}" = 1 ] || fallo "el perfil PRODUCCION-512M no se combina con VARIANTES: cada variante define su propia JVM"
       [ "${MODO_SEGURIDAD:-0}" = 0 ] && [ -z "${ESCENARIO_VISUAL:-}" ] && [ "${MODO_CORTE:-0}" = 0 ] \
         || fallo "el perfil PRODUCCION-512M solo aplica a los niveles de carga, no a las pruebas de seguridad, visuales ni de corte" ;;
     EXP-HEAP-*M)
