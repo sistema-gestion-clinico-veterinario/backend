@@ -57,7 +57,7 @@ backend instancias
     option httpchk
     http-check send meth GET uri /api/v1/actuator/health/readiness ver HTTP/1.1 hdr Host lb.local
     http-check expect status 200
-    default-server inter 2s fall 2 rise 2
+    default-server inter 2s fall 2 rise 2 init-addr libc,none
 EOF
   for i in $(seq 1 "$n"); do
     echo "    server i$i $(nombre_instancia "$v" "$i"):8080 check"
@@ -102,7 +102,7 @@ levantar_balanceador() {
   local v="$1" n="$2" etiqueta="$3" cfg i
   cfg="$SAL/haproxy_${etiqueta}.cfg"
   generar_haproxy_cfg "$v" "$n" > "$cfg"
-  docker run --rm -v "$cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" "$IMG_HAPROXY" haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg > "$SAL/logs/haproxy_validacion_${etiqueta}.log" 2>&1 \
+  docker run --rm --network sv-net -v "$cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" "$IMG_HAPROXY" haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg > "$SAL/logs/haproxy_validacion_${etiqueta}.log" 2>&1 \
     || { cat "$SAL/logs/haproxy_validacion_${etiqueta}.log" | tee -a "$SAL/logs/orquestador.log"; fallo "la configuración del balanceador no es válida"; }
   docker rm -f sv-lb > /dev/null 2>&1 || true
   docker run -d --name sv-lb --network sv-net -p "127.0.0.1:$PUERTO_LB:8080" -v "$cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" "$IMG_HAPROXY" > /dev/null \

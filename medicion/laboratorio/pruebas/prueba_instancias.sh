@@ -39,6 +39,8 @@ contiene "balanceador espera 200" "$cfg2" "http-check expect status 200"
 contiene "balanceador reintenta en otra instancia" "$cfg2" "option redispatch"
 contiene "balanceador registra cada petición" "$cfg2" "option httplog"
 contiene "balanceador reparte por turnos" "$cfg2" "balance roundrobin"
+contiene "balanceador arranca aunque una instancia aún no resuelva" "$cfg2" "init-addr libc,none"
+contiene "la validación del balanceador usa la red de las instancias" "$(cat "$AQUI/../instancias.sh")" 'docker run --rm --network sv-net -v "$cfg:'
 no_contiene "balanceador no añade X-Forwarded-For" "$cfg2" "forwardfor"
 cfg3="$(generar_haproxy_cfg despues 3)"
 contiene "balanceador con 3 incluye la tercera" "$cfg3" "server i3 sv-despues-3:8080 check"
