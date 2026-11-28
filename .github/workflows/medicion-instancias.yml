@@ -1,10 +1,12 @@
 name: "Continuidad con varias instancias (laboratorio)"
 
 on:
+  push:
+    branches: [medicion/instancias]
   workflow_dispatch:
     inputs:
       fase:
-        description: "humo = un escenario corto para validar el montaje; bateria = todos los escenarios y 5 repeticiones"
+        description: "humo = escenarios cortos para validar el montaje; bateria = todos los escenarios y 5 repeticiones"
         type: choice
         options:
           - humo
@@ -40,6 +42,31 @@ env:
   PG_SHARED_BUFFERS: 1GB
 
 jobs:
+  preparar:
+    name: Elegir la fase
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      fase: ${{ steps.elegir.outputs.fase }}
+      codigo: ${{ steps.elegir.outputs.codigo }}
+
+    steps:
+      - name: Descargar el arnés de medición
+        uses: actions/checkout@v4
+
+      - name: Leer la fase (entrada manual o archivo medicion/instancias/FASE)
+        id: elegir
+        env:
+          ENTRADA_FASE: ${{ inputs.fase }}
+          ENTRADA_CODIGO: ${{ inputs.codigo }}
+        run: |
+          fase="${ENTRADA_FASE:-$(tr -d '[:space:]' < medicion/instancias/FASE)}"
+          codigo="${ENTRADA_CODIGO:-$(tr -d '[:space:]' < medicion/instancias/CODIGO)}"
+          case "$fase" in humo|bateria) ;; *) echo "::error::fase no válida: '$fase' (usa humo o bateria)"; exit 1 ;; esac
+          echo "fase=$fase" >> "$GITHUB_OUTPUT"
+          echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
+          echo "Fase: $fase; código probado: $codigo"
+
   verificacion:
     name: Pruebas de los scripts
     runs-on: ubuntu-24.04
@@ -61,8 +88,8 @@ jobs:
 
   humo:
     name: Humo con 2 instancias (caída, regreso y tareas)
-    needs: verificacion
-    if: ${{ inputs.fase == 'humo' }}
+    needs: [verificacion, preparar]
+    if: ${{ needs.preparar.outputs.fase == 'humo' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
 
@@ -73,7 +100,7 @@ jobs:
       - name: Descargar el código que se prueba
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.codigo }}
+          ref: ${{ needs.preparar.outputs.codigo }}
           path: .despues
 
       - name: Preparar el código con la imagen del laboratorio y comprobar las llaves de prueba
@@ -110,8 +137,8 @@ jobs:
 
   caida:
     name: Caídas, repetición ${{ matrix.repeticion }}
-    needs: verificacion
-    if: ${{ inputs.fase == 'bateria' }}
+    needs: [verificacion, preparar]
+    if: ${{ needs.preparar.outputs.fase == 'bateria' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
 
@@ -127,7 +154,7 @@ jobs:
       - name: Descargar el código que se prueba
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.codigo }}
+          ref: ${{ needs.preparar.outputs.codigo }}
           path: .despues
 
       - name: Preparar el código con la imagen del laboratorio y comprobar las llaves de prueba
@@ -164,8 +191,8 @@ jobs:
 
   correccion:
     name: Tareas programadas con 2 instancias, repetición ${{ matrix.repeticion }}
-    needs: verificacion
-    if: ${{ inputs.fase == 'bateria' }}
+    needs: [verificacion, preparar]
+    if: ${{ needs.preparar.outputs.fase == 'bateria' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
 
@@ -181,7 +208,7 @@ jobs:
       - name: Descargar el código que se prueba
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.codigo }}
+          ref: ${{ needs.preparar.outputs.codigo }}
           path: .despues
 
       - name: Preparar el código con la imagen del laboratorio y comprobar las llaves de prueba
