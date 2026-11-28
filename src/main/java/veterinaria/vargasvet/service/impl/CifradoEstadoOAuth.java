@@ -30,9 +30,9 @@ public class CifradoEstadoOAuth {
     @Autowired
     public CifradoEstadoOAuth(@Value("${app.oauth-state.key:}") String claveConfigurada,
                               @Value("${jwt.private-key:classpath:keys/private_key.pem}") String ubicacionLlaveJwt,
-                              ResourceLoader cargador) throws IOException {
+                              ResourceLoader cargador) {
         this(claveConfigurada == null || claveConfigurada.isBlank()
-                ? derivarDeLaLlaveJwt(cargador.getResource(ubicacionLlaveJwt))
+                ? derivarDeLaLlaveJwt(contenidoDeLaLlave(ubicacionLlaveJwt, cargador))
                 : decodificar(claveConfigurada));
     }
 
@@ -83,11 +83,24 @@ public class CifradoEstadoOAuth {
         }
     }
 
-    private static byte[] derivarDeLaLlaveJwt(Resource recurso) throws IOException {
+    private static String contenidoDeLaLlave(String valor, ResourceLoader cargador) {
+        String normalizado = valor.replace("\\n", "\n").trim();
+        if (normalizado.startsWith("-----BEGIN")) {
+            return normalizado;
+        }
+        Resource recurso = cargador.getResource(valor);
         try (InputStream entrada = recurso.getInputStream()) {
+            return new String(entrada.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new IllegalStateException("No se pudo leer la llave JWT para derivar la clave del estado de OAuth");
+        }
+    }
+
+    private static byte[] derivarDeLaLlaveJwt(String contenidoPem) {
+        try {
             MessageDigest resumen = MessageDigest.getInstance("SHA-256");
             resumen.update(DOMINIO_DE_DERIVACION.getBytes(StandardCharsets.UTF_8));
-            resumen.update(entrada.readAllBytes());
+            resumen.update(contenidoPem.replaceAll("\\s+", "").getBytes(StandardCharsets.UTF_8));
             return resumen.digest();
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("SHA-256 no está disponible", ex);

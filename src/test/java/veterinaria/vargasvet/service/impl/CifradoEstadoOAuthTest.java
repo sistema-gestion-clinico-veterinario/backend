@@ -3,6 +3,7 @@ package veterinaria.vargasvet.service.impl;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.DefaultResourceLoader;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
 
@@ -74,6 +75,30 @@ class CifradoEstadoOAuthTest {
 
         assertThat(instanciaB.descifrar(contenido, "c")).isEqualTo("secreto");
         assertThat(instanciaC.descifrar(contenido, "c")).isEqualTo("secreto");
+    }
+
+    @Test
+    void laLlaveJwtEscritaEnLaVariableDeEntornoDerivaLaMismaClaveQueElArchivo() throws Exception {
+        DefaultResourceLoader cargador = new DefaultResourceLoader();
+        String pem = new String(cargador.getResource(LLAVE_JWT).getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String escapada = pem.trim().replace("\r\n", "\n").replace("\n", "\\n");
+
+        String desdeArchivo = new CifradoEstadoOAuth("", LLAVE_JWT, cargador).cifrar("secreto", "c");
+
+        assertThat(new CifradoEstadoOAuth("", pem, cargador).descifrar(desdeArchivo, "c")).isEqualTo("secreto");
+        assertThat(new CifradoEstadoOAuth("", escapada, cargador).descifrar(desdeArchivo, "c")).isEqualTo("secreto");
+        assertThat(new CifradoEstadoOAuth("", "  " + pem.replace("\n", "\r\n") + "  ", cargador)
+                .descifrar(desdeArchivo, "c")).isEqualTo("secreto");
+    }
+
+    @Test
+    void siLaLlaveJwtNoSePuedeLeerElMensajeNoRevelaLaUbicacionNiElContenido() {
+        DefaultResourceLoader cargador = new DefaultResourceLoader();
+
+        assertThatThrownBy(() -> new CifradoEstadoOAuth("", "classpath:keys/no_existe_secreta.pem", cargador))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("llave JWT")
+                .hasMessageNotContaining("no_existe_secreta");
     }
 
     @Test
