@@ -12,7 +12,7 @@ igual() { if [ "$2" = "$3" ]; then ok "$1"; else mal "$1 (esperado '$3', obtenid
 
 log() { echo "[log] $*" >> "$TMP/log.txt"; }
 fallo() { echo "FALLO: $*" >> "$TMP/log.txt"; exit 1; }
-for f in flags_de a_mb opciones_jvm aplicar_perfil verificar_k6 fijar_dockerfile definir_fijado vigilar_backend volcar_hilos; do eval "$(extraer $f)"; done
+for f in flags_de a_mb opciones_jvm aplicar_perfil verificar_k6 fijar_dockerfile definir_fijado vigilar_backend volcar_hilos preparar_red_base medir_latencia_bd aplicar_latencia_bd quitar_latencia_bd; do eval "$(extraer $f)"; done
 . "$AQUI/../imagenes.sh"
 BASE_JVM="-XX:+UseSerialGC -Xss512k -XX:MaxMetaspaceSize=128m"
 OBSERVACION_JVM="-Xlog:gc:file=/tmp/jvm_gc.log"
@@ -113,7 +113,43 @@ PERFIL_LAB=EXP-HEAP-abcM; ( aplicar_perfil ) > /dev/null 2>&1 && mal "perfil exp
 PERFIL_LAB=EXP-HEAP-256M; ( MODO_INSTANCIAS=1 VARIANTES="D:a" aplicar_perfil ) > /dev/null 2>&1 && mal "EXP-HEAP con VARIANTES debe fallar" || ok "EXP-HEAP con VARIANTES falla, también con el modo de instancias"
 XMX=1g; MEMORIA=2g
 
+PERFIL_LAB=RENDER-STANDARD; PERFIL_EFECTIVO=x; MEMORIA=512m; XMX=1g; DESPUES_DIR="$FIX"; CPUS=1; VARIANTES=""; PIN_MODO=fijo; NUCLEOS=4; PIN_PG="--cpuset-cpus 2"; PIN_MON=""; LATENCIA_BD_MS=""
+igual "RENDER-STANDARD fija 1 CPU, 2 GB, flags de producción (heap 192m) y la configuración P" "$( aplicar_perfil; echo "$MEMORIA/$XMX/$CFG_NIVEL/$CFG_CONTROL/$CPUS" )" "2g/192m/P/P/1"
+igual "RENDER-STANDARD simula Supabase Small: 2 CPU, 2 GB, 90 conexiones, 512 MB de shared_buffers y 2 ms" "$( aplicar_perfil; echo "$PG_CPUS_CUOTA/$PG_MEM/$PG_MAX_CONN/$PG_SHARED_BUFFERS/$LATENCIA_BD_MS" )" "2/2g/90/512MB/2"
+igual "RENDER-STANDARD fija la base en dos CPU lógicas y los muestreadores en la CPU 0" "$( aplicar_perfil; echo "$PIN_PG|$PIN_MON" )" "--cpuset-cpus 2,3|taskset -c 0"
+igual "la latencia se puede cambiar con LATENCIA_BD_MS" "$( LATENCIA_BD_MS=40; aplicar_perfil; echo "$LATENCIA_BD_MS" )" "40"
+igual "RENDER-STANDARD-HEAP-1024M cambia solo el heap (configuración H)" "$( PERFIL_LAB=RENDER-STANDARD-HEAP-1024M aplicar_perfil; echo "$XMX/$CFG_NIVEL/$MEMORIA" )" "1024m/H/2g"
+( PERFIL_LAB=RENDER-STANDARD-HEAP-abcM aplicar_perfil ) > /dev/null 2>&1 && mal "RENDER-STANDARD-HEAP con heap inválido debe fallar" || ok "RENDER-STANDARD-HEAP con heap inválido falla"
+( PIN_MODO=topologia aplicar_perfil ) > /dev/null 2>&1 && mal "RENDER-STANDARD con afinidad por topología debe fallar" || ok "RENDER-STANDARD exige PIN_MODO=fijo"
+( VARIANTES="D:a" aplicar_perfil ) > /dev/null 2>&1 && mal "RENDER-STANDARD con VARIANTES debe fallar" || ok "RENDER-STANDARD con VARIANTES falla"
+( MODO_CORTE=1 aplicar_perfil ) > /dev/null 2>&1 && mal "RENDER-STANDARD con corte debe fallar" || ok "RENDER-STANDARD con corte falla"
+( DESPUES_DIR="$TMP" aplicar_perfil ) > /dev/null 2>&1 && mal "RENDER-STANDARD sin Dockerfile debe fallar" || ok "RENDER-STANDARD sin Dockerfile falla"
+igual "con menos de 4 CPU no se fija la base" "$( NUCLEOS=2; PIN_PG=""; PIN_MON=""; aplicar_perfil; echo "[$PIN_PG][$PIN_MON]" )" "[][]"
+
 mkdir -p "$TMP/niveles"
+LLAMADAS_RED="$TMP/llamadas_red"; : > "$LLAMADAS_RED"
+docker() {
+  case "$*" in
+    *"tc qdisc replace"*) echo "replace $*" >> "$LLAMADAS_RED" ;;
+    *"tc qdisc del"*) echo "del" >> "$LLAMADAS_RED" ;;
+    *"python -c"*) echo "$LATENCIA_MEDIDA_PRUEBA" ;;
+    *"docker build"*|*"build -q"*) cat > /dev/null ;;
+  esac
+}
+LATENCIA_BD_MS=2; LATENCIA_MEDIDA_PRUEBA=2.31
+( aplicar_latencia_bd prueba ) > /dev/null 2>&1 && ok "la latencia medida cercana a la pedida se acepta" || mal "latencia medida de 2,31 ms con 2 ms pedidos debe aceptarse"
+case "$(cat "$TMP/niveles/latencia_bd_prueba.json")" in *'"latencia_pedida_ms": 2'*'"conexion_tcp_mediana_ms": 2.31'*) ok "la latencia medida queda registrada" ;; *) mal "registro de latencia: $(cat "$TMP/niveles/latencia_bd_prueba.json")" ;; esac
+case "$(cat "$LLAMADAS_RED")" in *"delay 2ms"*) ok "se pide un retardo de 2 ms con netem" ;; *) mal "llamada a tc: $(cat "$LLAMADAS_RED")" ;; esac
+LATENCIA_MEDIDA_PRUEBA=0.12
+( aplicar_latencia_bd prueba ) > /dev/null 2>&1 && mal "si la latencia medida no sube, debe fallar" || ok "si la latencia medida no corresponde a la pedida, falla en voz alta"
+LATENCIA_BD_MS=0; : > "$LLAMADAS_RED"
+aplicar_latencia_bd prueba; quitar_latencia_bd; preparar_red_base
+igual "con latencia 0 no se ejecuta ningún comando de red" "$(wc -c < "$LLAMADAS_RED" | tr -d ' ')" "0"
+unset -f docker
+unset PG_CPUS_CUOTA PG_MEM PG_MAX_CONN PG_SHARED_BUFFERS LATENCIA_BD_MS LATENCIA_MEDIDA_PRUEBA NUCLEOS PIN_PG PIN_MON PIN_MODO
+PERFIL_LAB=CAPACIDAD-2G; CFG_NIVEL=D; CFG_CONTROL=E
+XMX=1g; MEMORIA=2g
+
 GRACIA_CAIDA_S=0
 LLAMADAS="$TMP/llamadas"; : > "$LLAMADAS"
 docker() {

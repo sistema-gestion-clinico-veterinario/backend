@@ -1,0 +1,212 @@
+name: "Una instancia con 100 usuarios en planes de pago (Render Standard + Supabase Small simulados)"
+
+on:
+  push:
+    branches: [medicion/plan-pago]
+  workflow_dispatch:
+    inputs:
+      fase:
+        description: "humo = una corrida corta por perfil para validar el montaje; bateria = 6 configuraciones x 3 repeticiones"
+        type: choice
+        options:
+          - humo
+          - bateria
+        default: humo
+      codigo:
+        description: "Rama o commit del backend que se prueba"
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: medicion-plan-pago
+  cancel-in-progress: false
+
+env:
+  CLINICAS: "12"
+  VERSIONES: despues
+  SIN_CONTROL: "1"
+  RESET_BASE: "1"
+  SEMILLA: "20261123"
+  PESOS_ACCIONES: "22,18,15,2,13,12,10,8"
+  JWT_INLINE: "1"
+  PIN_MODO: fijo
+  K6_NUCLEOS: "0"
+  CPUS: "1"
+  HEAP_EN_VIVO: "1"
+  HEAP_PERIODO_S: "3"
+  ABORTAR_SI_CAE: "1"
+  GRACIA_CAIDA_S: "20"
+  LIMPIAR_PREVIO: "1"
+  PG_SHARED_BUFFERS: 1GB
+
+jobs:
+  preparar:
+    name: Elegir la fase
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      fase: ${{ steps.elegir.outputs.fase }}
+      codigo: ${{ steps.elegir.outputs.codigo }}
+
+    steps:
+      - name: Descargar el arnés de medición
+        uses: actions/checkout@v4
+
+      - name: Leer la fase (entrada manual o archivo medicion/plan-pago/FASE)
+        id: elegir
+        env:
+          ENTRADA_FASE: ${{ inputs.fase }}
+          ENTRADA_CODIGO: ${{ inputs.codigo }}
+        run: |
+          fase="${ENTRADA_FASE:-$(tr -d '[:space:]' < medicion/plan-pago/FASE)}"
+          codigo="${ENTRADA_CODIGO:-$(tr -d '[:space:]' < medicion/plan-pago/CODIGO)}"
+          case "$fase" in humo|bateria) ;; *) echo "::error::fase no válida: '$fase' (usa humo o bateria)"; exit 1 ;; esac
+          echo "fase=$fase" >> "$GITHUB_OUTPUT"
+          echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
+          echo "Fase: $fase; código probado: $codigo"
+
+  verificacion:
+    name: Pruebas de los scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Descargar el arnés de medición
+        uses: actions/checkout@v4
+
+      - name: Ejecutar las pruebas con un entorno limpio (sin las variables del flujo)
+        run: |
+          limpio() { env -i PATH="$PATH" HOME="$HOME" "$@"; }
+          limpio python3 medicion/laboratorio/pruebas/prueba_laboratorio.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_comparacion.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_investigacion.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_diagnostico.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_instancias.py
+          limpio python3 medicion/laboratorio/pruebas/prueba_comparar_instancias.py
+          limpio bash medicion/laboratorio/pruebas/prueba_arnes.sh
+          limpio bash medicion/laboratorio/pruebas/prueba_instancias.sh
+
+  humo:
+    name: Humo de los tres perfiles (pocos usuarios)
+    needs: [verificacion, preparar]
+    if: ${{ needs.preparar.outputs.fase == 'humo' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Descargar el arnés de medición
+        uses: actions/checkout@v4
+
+      - name: Descargar el código que se prueba
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.codigo }}
+          path: .despues
+
+      - name: Preparar el código con la imagen del laboratorio y comprobar las llaves de prueba
+        run: |
+          cp Dockerfile.measurement .despues/Dockerfile.measurement
+          test -f .despues/src/test/resources/keys/e2e_private_key.pem
+          test -f .despues/src/test/resources/keys/e2e_public_key.pem
+          grep -q '^ENV JAVA_OPTS=' .despues/Dockerfile
+
+      - name: Instalar k6
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "2.4.0"
+
+      - name: Ejecutar un nivel corto con cada perfil
+        env:
+          PLAN_CARGA: medicion/plan-pago/PLAN_HUMO
+          ITER_POR_VU: "10"
+        run: |
+          fallos=0
+          for perfil in RENDER-STANDARD RENDER-STANDARD-HEAP-1024M PRODUCCION-512M; do
+            echo "::group::$perfil"
+            RESULTADOS_DIR="$GITHUB_WORKSPACE/resultados-humo-$perfil" PERFIL_LAB="$perfil" bash medicion/escritura/carga_escritura.sh
+            codigo=$?
+            echo "::endgroup::"
+            if [ "$codigo" != 0 ]; then
+              echo "::error::El humo de $perfil terminó con código $codigo"
+              fallos=$((fallos + 1))
+            fi
+          done
+          [ "$fallos" = 0 ]
+
+      - name: Guardar los resultados como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-pago-humo
+          path: resultados-humo-*/
+          if-no-files-found: warn
+
+  bateria:
+    name: Repetición ${{ matrix.repeticion }}
+    needs: [verificacion, preparar]
+    if: ${{ needs.preparar.outputs.fase == 'bateria' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repeticion: 1
+            orden: "PRODUCCION-512M@RAPIDA PRODUCCION-512M@LENTA RENDER-STANDARD@RAPIDA RENDER-STANDARD@LENTA RENDER-STANDARD-HEAP-1024M@RAPIDA RENDER-STANDARD-HEAP-1024M@LENTA"
+          - repeticion: 2
+            orden: "RENDER-STANDARD@RAPIDA RENDER-STANDARD@LENTA RENDER-STANDARD-HEAP-1024M@RAPIDA RENDER-STANDARD-HEAP-1024M@LENTA PRODUCCION-512M@RAPIDA PRODUCCION-512M@LENTA"
+          - repeticion: 3
+            orden: "RENDER-STANDARD-HEAP-1024M@RAPIDA RENDER-STANDARD-HEAP-1024M@LENTA PRODUCCION-512M@RAPIDA PRODUCCION-512M@LENTA RENDER-STANDARD@RAPIDA RENDER-STANDARD@LENTA"
+
+    steps:
+      - name: Descargar el arnés de medición
+        uses: actions/checkout@v4
+
+      - name: Descargar el código que se prueba
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.codigo }}
+          path: .despues
+
+      - name: Preparar el código con la imagen del laboratorio y comprobar las llaves de prueba
+        run: |
+          cp Dockerfile.measurement .despues/Dockerfile.measurement
+          test -f .despues/src/test/resources/keys/e2e_private_key.pem
+          test -f .despues/src/test/resources/keys/e2e_public_key.pem
+          grep -q '^ENV JAVA_OPTS=' .despues/Dockerfile
+
+      - name: Instalar k6
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "2.4.0"
+
+      - name: Ejecutar las configuraciones en el orden de esta repetición
+        env:
+          ITER_POR_VU: "40"
+        run: |
+          fallos=0
+          for entrada in ${{ matrix.orden }}; do
+            perfil="${entrada%%@*}"
+            rampa="${entrada##*@}"
+            echo "::group::$perfil con subida $rampa"
+            RESULTADOS_DIR="$GITHUB_WORKSPACE/resultados-$perfil-$rampa" PERFIL_LAB="$perfil" PLAN_CARGA="medicion/plan-pago/PLAN_$rampa" bash medicion/escritura/carga_escritura.sh
+            codigo=$?
+            echo "::endgroup::"
+            if [ "$codigo" != 0 ]; then
+              echo "::error::La ejecución de $perfil con subida $rampa terminó con código $codigo"
+              fallos=$((fallos + 1))
+            fi
+          done
+          [ "$fallos" = 0 ]
+
+      - name: Guardar los resultados como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-pago-r${{ matrix.repeticion }}
+          path: resultados-*/
+          if-no-files-found: warn

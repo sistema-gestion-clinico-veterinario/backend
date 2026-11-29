@@ -144,6 +144,29 @@ aplicar_perfil() {
       [ -z "${VARIANTES:-}" ] || [ "${MODO_INSTANCIAS:-0}" = 1 ] || fallo "el perfil PRODUCCION-512M no se combina con VARIANTES: cada variante define su propia JVM"
       [ "${MODO_SEGURIDAD:-0}" = 0 ] && [ -z "${ESCENARIO_VISUAL:-}" ] && [ "${MODO_CORTE:-0}" = 0 ] \
         || fallo "el perfil PRODUCCION-512M solo aplica a los niveles de carga, no a las pruebas de seguridad, visuales ni de corte" ;;
+    RENDER-STANDARD|RENDER-STANDARD-HEAP-*M)
+      MEMORIA=2g; CPUS_PREP=1; MEM_PREP=2g
+      PG_CPUS_CUOTA=2; PG_MEM=2g; PG_MAX_CONN=90; PG_SHARED_BUFFERS=512MB; LATENCIA_BD_MS="${LATENCIA_BD_MS:-2}"
+      if [ "${NUCLEOS:-4}" -ge 4 ]; then PIN_PG="--cpuset-cpus 2,3"; PIN_MON="taskset -c 0"; fi
+      [ "${PIN_MODO:-fijo}" = fijo ] || fallo "el perfil $PERFIL_LAB necesita PIN_MODO=fijo (la base ocupa dos CPU lógicas)"
+      [ -n "$(flags_de "$DESPUES_DIR")" ] || fallo "el perfil $PERFIL_LAB necesita ENV JAVA_OPTS en $DESPUES_DIR/Dockerfile"
+      case "$PERFIL_LAB" in
+        RENDER-STANDARD-HEAP-*M)
+          XMX="${PERFIL_LAB#RENDER-STANDARD-HEAP-}"; XMX="${XMX%M}"
+          case "$XMX" in ''|*[!0-9]*) fallo "perfil inválido: '$PERFIL_LAB' (usa RENDER-STANDARD-HEAP-<MB>M, por ejemplo RENDER-STANDARD-HEAP-1024M)" ;; esac
+          XMX="${XMX}m"; CFG_NIVEL=H
+          PERFIL_EFECTIVO="$PERFIL_LAB (Render Standard con JAVA_OPTS ajustado: -Xmx$XMX; base Supabase Small simulada)" ;;
+        *)
+          XMX="$(flags_de "$DESPUES_DIR" | grep -o -- '-Xmx[0-9]*[mMgG]' | head -1)"; XMX="${XMX#-Xmx}"
+          [ -n "$XMX" ] || fallo "no se encontró -Xmx en los flags de producción de $DESPUES_DIR/Dockerfile"
+          CFG_NIVEL=P
+          PERFIL_EFECTIVO="RENDER-STANDARD (Render Standard con los flags del Dockerfile, sin JAVA_OPTS propios; base Supabase Small simulada)" ;;
+      esac
+      CFG_CONTROL="$CFG_NIVEL"
+      [ "$CPUS" = 1 ] || PERFIL_EFECTIVO="$PERFIL_EFECTIVO; CPU $CPUS en lugar de 1"
+      [ -z "${VARIANTES:-}" ] || fallo "el perfil $PERFIL_LAB no se combina con VARIANTES"
+      [ "${MODO_SEGURIDAD:-0}" = 0 ] && [ -z "${ESCENARIO_VISUAL:-}" ] && [ "${MODO_CORTE:-0}" = 0 ] \
+        || fallo "el perfil $PERFIL_LAB solo aplica a los niveles de carga" ;;
     EXP-HEAP-*M)
       XMX="${PERFIL_LAB#EXP-HEAP-}"
       XMX="${XMX%M}"
@@ -154,7 +177,7 @@ aplicar_perfil() {
       [ -z "${VARIANTES:-}" ] || fallo "el perfil $PERFIL_LAB no se combina con VARIANTES"
       [ "${MODO_SEGURIDAD:-0}" = 0 ] && [ -z "${ESCENARIO_VISUAL:-}" ] && [ "${MODO_CORTE:-0}" = 0 ] \
         || fallo "el perfil $PERFIL_LAB solo aplica a los niveles de carga" ;;
-    *) fallo "perfil desconocido: '$PERFIL_LAB' (usa CAPACIDAD-2G, PRODUCCION-512M o EXP-HEAP-<MB>M)" ;;
+    *) fallo "perfil desconocido: '$PERFIL_LAB' (usa CAPACIDAD-2G, PRODUCCION-512M, EXP-HEAP-<MB>M, RENDER-STANDARD o RENDER-STANDARD-HEAP-<MB>M)" ;;
   esac
   case "$UMBRAL_GENERADOR_CPU_PCT" in ''|*[!0-9.]*) fallo "umbral del generador no numérico: '$UMBRAL_GENERADOR_CPU_PCT'" ;; esac
   case "$HEAP_EN_VIVO" in 0|1) ;; *) fallo "HEAP_EN_VIVO debe ser 0 o 1" ;; esac
@@ -178,6 +201,7 @@ registrar_entorno() {
     echo "versiones medidas: $VERSIONES; heap máximo: $XMX; núcleos de k6: $K6_NUCLEOS; reservas de horario por usuario: $ITER_POR_VU"
     free -m | sed -n 2p | awk '{print "memoria total del equipo (MB): "$2}'
     echo "recursos del backend: $CPUS CPU, $MEMORIA de RAM"
+    echo "base de datos: ${PG_CPUS_CUOTA:-1} CPU, ${PG_MEM:-2g} de RAM, max_connections ${PG_MAX_CONN:-100}, shared_buffers ${PG_SHARED_BUFFERS:-predeterminado}; latencia añadida hacia la base: ${LATENCIA_BD_MS:-0} ms"
     echo "perfil del laboratorio: $PERFIL_EFECTIVO (memoria $MEMORIA, CPU $CPUS, heap máximo $XMX; configuración de la JVM en los niveles: $CFG_NIVEL, en el control: $CFG_CONTROL)"
     echo "umbral del generador: $UMBRAL_GENERADOR_CPU_PCT % de la CPU de k6 (criterio experimental, configurable)"
     echo "modo de afinidad: $PIN_MODO (aplicado: $AFINIDAD_APLICADA${AFINIDAD_MOTIVO:+; motivo: $AFINIDAD_MOTIVO}); k6 en CPU $K6_NUCLEOS, backend '$PIN_BACK', PostgreSQL '$PIN_PG', muestreadores '$PIN_MON'"
@@ -375,8 +399,8 @@ construir_imagenes() {
 levantar_postgres() {
   log "levantando PostgreSQL"
   docker network create sv-net > /dev/null
-  docker run -d --name sv-pg --network sv-net $PIN_PG --memory 2g -e POSTGRES_PASSWORD="$PGPASS" "$IMG_POSTGRES" \
-    -c shared_preload_libraries=pg_stat_statements,auto_explain -c pg_stat_statements.track=all -c max_connections=100 \
+  docker run -d --name sv-pg --network sv-net $PIN_PG ${PG_CPUS_CUOTA:+--cpus $PG_CPUS_CUOTA} --memory "${PG_MEM:-2g}" -e POSTGRES_PASSWORD="$PGPASS" "$IMG_POSTGRES" \
+    -c shared_preload_libraries=pg_stat_statements,auto_explain -c pg_stat_statements.track=all -c max_connections="${PG_MAX_CONN:-100}" \
     -c auto_explain.log_min_duration=300 -c auto_explain.log_analyze=on -c auto_explain.log_buffers=on -c auto_explain.sample_rate=0.1 ${PG_SHARED_BUFFERS:+-c shared_buffers=$PG_SHARED_BUFFERS} > /dev/null
   for i in $(seq 1 60); do
     docker exec sv-pg pg_isready -U postgres > /dev/null 2>&1 && break
@@ -386,6 +410,44 @@ levantar_postgres() {
   for v in $VERSIONES; do
     docker exec sv-pg psql -U postgres -qc "CREATE DATABASE $v" || fallo "no se pudo crear la base $v"
   done
+  preparar_red_base
+}
+
+preparar_red_base() {
+  [ "${LATENCIA_BD_MS:-0}" != 0 ] || return 0
+  log "construyendo la imagen con tc para simular la latencia hacia la base"
+  printf 'FROM %s\nRUN apk add --no-cache iproute2-tc\n' "$IMG_PYTHON" | docker build -q -t sv-red:lab - > /dev/null \
+    || fallo "no se pudo construir la imagen con tc"
+}
+
+medir_latencia_bd() {
+  docker run --rm --network sv-net "$IMG_PYTHON" python -c "
+import socket, statistics, time
+t = []
+for _ in range(60):
+    a = time.perf_counter()
+    s = socket.create_connection(('sv-pg', 5432), timeout=5)
+    t.append((time.perf_counter() - a) * 1000)
+    s.close()
+print(round(statistics.median(t), 2))
+"
+}
+
+aplicar_latencia_bd() {
+  local ms="${LATENCIA_BD_MS:-0}" etiqueta="$1" medido
+  [ "$ms" != 0 ] || return 0
+  docker run --rm --network container:sv-pg --cap-add NET_ADMIN sv-red:lab tc qdisc replace dev eth0 root netem delay "${ms}ms" \
+    || fallo "no se pudo aplicar la latencia de ${ms} ms (¿el kernel del equipo no trae netem?)"
+  medido="$(medir_latencia_bd)" || fallo "no se pudo medir la latencia hacia la base"
+  echo "{\"latencia_pedida_ms\": $ms, \"conexion_tcp_mediana_ms\": $medido}" > "$SAL/niveles/latencia_bd_${etiqueta}.json"
+  log "latencia hacia la base: pedida ${ms} ms, mediana medida del establecimiento de conexión ${medido} ms"
+  awk -v m="$medido" -v p="$ms" 'BEGIN { exit !(m >= p * 0.8 && m <= p * 4 + 1) }' \
+    || fallo "la latencia medida (${medido} ms) no corresponde a la pedida (${ms} ms): la simulación no está aplicada"
+}
+
+quitar_latencia_bd() {
+  [ "${LATENCIA_BD_MS:-0}" != 0 ] || return 0
+  docker run --rm --network container:sv-pg --cap-add NET_ADMIN sv-red:lab tc qdisc del dev eth0 root > /dev/null 2>&1 || true
 }
 
 levantar_correo() {
@@ -752,6 +814,7 @@ correr_nivel_escritura() {
   ids="$(armar_ids "$v")"
   echo "$ids" > "$SAL/niveles/ids_${etiqueta}.json"
   instantanea "$v" > "$SAL/niveles/db_antes_${etiqueta}.json"
+  aplicar_latencia_bd "$etiqueta"
   sonda_panel "$v" "$etiqueta" "$ids"
   info_consentimiento "$v" > "$SAL/niveles/consentimiento_antes_${etiqueta}.json" 2> /dev/null || true
   docker exec sv-pg psql -U postgres -d "$v" -qtAc "SELECT pg_stat_statements_reset()" > /dev/null
@@ -862,6 +925,7 @@ correr_nivel_escritura() {
   docker logs --since "$inicio_iso" sv-pg 2>&1 | head -c 600000 | gzip > "$SAL/niveles/plan_pg_${etiqueta}.log.gz" || true
   [ "$n_inst" -gt 1 ] && recoger_instancias "$v" "$n_inst" "$etiqueta"
   ENV_MULTI=()
+  quitar_latencia_bd
   detener_backend "$v" "carga_${etiqueta}"
   if [ "$NMT" = 1 ]; then
     sed -n '/^Native Memory Tracking:/,$p' "$SAL/logs/backend_carga_${etiqueta}.log" > "$SAL/niveles/nmt_${etiqueta}.txt"
