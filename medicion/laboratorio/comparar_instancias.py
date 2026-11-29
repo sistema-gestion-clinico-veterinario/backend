@@ -148,6 +148,7 @@ def construir(raiz):
     for n in sorted(por_n):
         rps = por_n[n]
         L.append(f"| {n} | {len(rps)} | {mediana_rango([x['cpu_media'] for x in rps], 2)} | {mediana_rango([x['memoria_media_mib'] for x in rps], 0)} | {mediana_rango([x.get('sql_por_s') for x in rps], 2)} |")
+    L += ['', 'El costo en reposo de 2 o 3 instancias incluye las comprobaciones de salud del balanceador (cada 2 s por instancia); el control de una instancia no tiene balanceador, así que la diferencia no es solo el costo de la instancia extra.']
     L += ['', '> Cada escenario se mide en varias máquinas de GitHub; las diferencias entre máquinas son parte del resultado, no ruido que se promedie a ciegas. El balanceador es HAProxy con espera de conexión de 3 s: las esperas largas dependen de esa elección. Laboratorio, no Render ni Supabase.', '']
     return L, por_escenario
 
