@@ -82,6 +82,7 @@ definir_env_multi() {
       -e "APP_ACCOUNT_CLOSURE_PURGE_CRON=0 * * * * *"
       -e "APP_PET_AUTHORIZATION_REVIEW_CRON=0 * * * * *"
       -e "APP_PET_LINK_EXPIRATION_CRON=0 * * * * *"
+      -e LOGGING_LEVEL_NET_JAVACRUMBS_SHEDLOCK=DEBUG
     )
   fi
 }
@@ -197,7 +198,7 @@ recoger_instancias() {
     estado="$(docker inspect "$nombre" --format '{{.State.OOMKilled}}|{{.RestartCount}}|{{.State.Running}}|{{.State.ExitCode}}' 2> /dev/null || echo 'desconocido|0|false|-1')"
     jq -n --arg nombre "$nombre" --argjson instancia "$i" --arg estado "$estado" \
       '($estado|split("|")) as $e | {nombre:$nombre, instancia:$instancia, oom:$e[0], reinicios:$e[1], corriendo:$e[2], codigo_salida:$e[3]}' \
-      > "$SAL/niveles/estado_instancia_${etiqueta}_i$i.json" 2> /dev/null || true
+      > "$SAL/niveles/instancia_estado_${etiqueta}_i$i.json" 2> /dev/null || true
     docker rm -f "$nombre" > /dev/null 2>&1 || true
   done
   docker rm -f sv-lb > /dev/null 2>&1 || true

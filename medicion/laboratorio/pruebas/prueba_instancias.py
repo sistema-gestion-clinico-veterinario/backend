@@ -1,3 +1,5 @@
+import csv
+import gzip
 import json
 import sys
 import tempfile
@@ -95,6 +97,55 @@ class Bloqueos(unittest.TestCase):
         self.assertEqual(ri.analizar_bloqueos(['1|purga|2026']), {})
 
 
+class Intentos(unittest.TestCase):
+
+    def test_cuenta_las_veces_que_cada_instancia_tomo_el_bloqueo_o_se_salto_la_tarea(self):
+        lineas = [
+            "2026-11-28T22:00:00.000Z DEBUG 1 --- [vargasvet] [scheduling-1] n.j.s.c.DefaultLockingTaskExecutor : Locked 'purga-cuentas-cerradas', lock will be held at most until 2026-11-28T22:30:00Z",
+            "2026-11-28T22:00:00.100Z DEBUG 1 --- [vargasvet] [scheduling-1] n.j.s.c.DefaultLockingTaskExecutor : Task finished, lock 'purga-cuentas-cerradas' released",
+            "2026-11-28T22:01:00.000Z DEBUG 1 --- [vargasvet] [scheduling-1] n.j.s.c.DefaultLockingTaskExecutor : Not executing 'purga-cuentas-cerradas'. It's locked.",
+            "2026-11-28T22:02:00.000Z DEBUG 1 --- [vargasvet] [scheduling-1] n.j.s.c.DefaultLockingTaskExecutor : Not executing 'purga-cuentas-cerradas'. It's locked.",
+            "2026-11-28T22:02:00.000Z DEBUG 1 --- [vargasvet] [scheduling-1] n.j.s.c.DefaultLockingTaskExecutor : Not executing 'cierre-vinculos-vencidos'. It's locked.",
+            "texto ajeno",
+        ]
+        r = ri.analizar_intentos(lineas)
+        self.assertEqual(r['purga-cuentas-cerradas'], {'ejecuto': 1, 'se_salto': 2})
+        self.assertEqual(r['cierre-vinculos-vencidos'], {'ejecuto': 0, 'se_salto': 1})
+
+    def test_un_bloqueo_ya_tomado_por_la_misma_tarea_no_cuenta_como_ejecucion(self):
+        r = ri.analizar_intentos(["DEBUG ... : Already locked 'purga-cuentas-cerradas'"])
+        self.assertEqual(r, {})
+
+    def test_sin_lineas(self):
+        self.assertEqual(ri.analizar_intentos([]), {})
+
+
+class Esperas(unittest.TestCase):
+
+    def csv_k6(self, d, filas):
+        ruta = Path(d) / 'k6.csv.gz'
+        with gzip.open(ruta, 'wt', encoding='utf-8', newline='') as f:
+            w = csv.writer(f)
+            w.writerow(['metric_name', 'timestamp', 'metric_value', 'status'])
+            for t, ms in filas:
+                w.writerow(['http_req_duration', t, ms, 200])
+            w.writerow(['http_reqs', 100, 1, 200])
+        return ruta
+
+    def test_cuenta_las_esperas_largas_solo_en_la_ventana_posterior_al_evento(self):
+        with tempfile.TemporaryDirectory() as d:
+            ruta = self.csv_k6(d, [(95, 3000), (101, 20), (102, 3010), (105, 3050), (110, 40), (129, 2500), (131, 3000)])
+            r = ri.analizar_esperas(ruta, 100)
+        self.assertEqual(r['peticiones'], 5)
+        self.assertEqual(r['lentas'], 3)
+        self.assertEqual(r['maximo_ms'], 3050)
+
+    def test_sin_archivo_o_sin_evento(self):
+        self.assertIsNone(ri.analizar_esperas('/no/existe.csv.gz', 100))
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(ri.analizar_esperas(self.csv_k6(d, [(1, 1)]), None))
+
+
 class Conexiones(unittest.TestCase):
 
     def test_cuenta_las_conexiones_de_escucha_por_instante(self):
@@ -142,7 +193,12 @@ class Informe(unittest.TestCase):
         (niv / f'conexiones_{etiqueta}.csv').write_text('100|vetsoft-tiempo-real-aaaa1111|1\n100|vetsoft-tiempo-real-bbbb2222|1\n', encoding='utf-8')
         (niv / f'reposo_{etiqueta}.csv').write_text('instante,instancia,cpu,memoria\n1,1,2.00%,300MiB / 512MiB\n', encoding='utf-8')
         (niv / f'reposo_sql_{etiqueta}.txt').write_text('10|40|30|2\n', encoding='utf-8')
-        (niv / f'estado_instancia_{etiqueta}_i2.json').write_text(json.dumps(
+        (logs / f'backend_carga_{etiqueta}.log').write_text("DEBUG : Locked 'purga-cuentas-cerradas', lock will be held at most until x\n", encoding='utf-8')
+        (logs / f'backend_carga_{etiqueta}_i2.log').write_text("DEBUG : Not executing 'purga-cuentas-cerradas'. It's locked.\n", encoding='utf-8')
+        with gzip.open(niv / f'k6_{etiqueta}.csv.gz', 'wt', encoding='utf-8', newline='') as f:
+            f.write('metric_name,timestamp,metric_value,status\n')
+            f.write(f'http_req_duration,{int(epoch_de(9))},3012,200\n')
+        (niv / f'instancia_estado_{etiqueta}_i2.json').write_text(json.dumps(
             {'nombre': 'sv-despues-2', 'instancia': 2, 'oom': 'false', 'reinicios': '0', 'corriendo': 'true', 'codigo_salida': '0'}), encoding='utf-8')
 
     def test_el_informe_resume_cada_seccion(self):
@@ -156,6 +212,23 @@ class Informe(unittest.TestCase):
         self.assertIn('purga-cuentas-cerradas', texto)
         self.assertIn('| 2 | 2 | 2 |', texto)
         self.assertIn('1,00', texto)
+        self.assertIn('Esperas largas', texto)
+        self.assertIn('| 1 | 1 | 3012 |', texto)
+        self.assertIn('| caos_instancias_kill_volver_n2_100 | purga-cuentas-cerradas | i1 | 1 | 0 |', texto)
+        self.assertIn('| caos_instancias_kill_volver_n2_100 | purga-cuentas-cerradas | i2 | 0 | 1 |', texto)
+
+    def test_el_control_de_una_sola_instancia_entra_en_el_informe(self):
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            niv = raiz / 'niveles'
+            niv.mkdir(parents=True)
+            (niv / 'caos_caos_backend_kill_100.json').write_text(json.dumps({'evento': 'backend_kill', 't_evento': epoch_de(8)}), encoding='utf-8')
+            (niv / 'reposo_caos_backend_kill_100.csv').write_text('instante,instancia,cpu,memoria\n1,1,1.50%,380MiB / 512MiB\n', encoding='utf-8')
+            filas = ri.construir(raiz)
+            texto = '\n'.join(ri.a_markdown(filas))
+        self.assertEqual([f['etiqueta'] for f in filas], ['caos_backend_kill_100'])
+        self.assertEqual(filas[0]['instancias'], 1)
+        self.assertIn('1,50', texto)
 
     def test_sin_registro_del_balanceador_no_falla(self):
         with tempfile.TemporaryDirectory() as d:

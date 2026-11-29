@@ -1,3 +1,4 @@
+import csv
 import gzip
 import json
 import re
@@ -10,6 +11,8 @@ RE_PETICION = re.compile(
     r'^(?P<ts>\S+) \S+:\d+ \[[^\]]+\] \S+ (?P<back>[^/ ]+)/(?P<srv>\S+) [-\d]+/[-\d]+/[-\d]+/[-\d]+/[-\d]+ (?P<st>-?\d+) ')
 RE_TRANSICION = re.compile(r'^(?P<ts>\S+) .*Server (?P<back>[^/ ]+)/(?P<srv>\S+) is (?P<estado>DOWN|UP)\b')
 RE_ESCUCHA = re.compile(r'^vetsoft-tiempo-real-')
+RE_BLOQUEO_TOMADO = re.compile(r"Locked '([^']+)'")
+RE_TAREA_SALTADA = re.compile(r"Not executing '([^']+)'")
 TOLERANCIA_S = 1.5
 
 
@@ -83,6 +86,43 @@ def analizar_balanceador(lineas, t_evento):
         'retirada_s': {k: v - t_evento for k, v in caidas.items()} if t_evento else {},
         'reincorporacion_s': {k: v - t_evento for k, v in subidas.items()} if t_evento else {},
     }
+
+
+def analizar_intentos(lineas):
+    r = defaultdict(lambda: {'ejecuto': 0, 'se_salto': 0})
+    for linea in lineas:
+        m = RE_BLOQUEO_TOMADO.search(linea)
+        if m:
+            r[m[1]]['ejecuto'] += 1
+            continue
+        m = RE_TAREA_SALTADA.search(linea)
+        if m:
+            r[m[1]]['se_salto'] += 1
+    return dict(r)
+
+
+def analizar_esperas(ruta, t_evento, umbral_ms=2000, ventana_s=30):
+    if t_evento is None:
+        return None
+    peticiones = lentas = 0
+    maximo = 0.0
+    try:
+        with gzip.open(ruta, 'rt', encoding='utf-8', errors='replace', newline='') as f:
+            for fila in csv.DictReader(f):
+                if fila.get('metric_name') != 'http_req_duration':
+                    continue
+                try:
+                    t, ms = float(fila['timestamp']), float(fila['metric_value'])
+                except (KeyError, ValueError):
+                    continue
+                if t_evento <= t < t_evento + ventana_s:
+                    peticiones += 1
+                    maximo = max(maximo, ms)
+                    if ms >= umbral_ms:
+                        lentas += 1
+    except OSError:
+        return None
+    return {'peticiones': peticiones, 'lentas': lentas, 'maximo_ms': maximo, 'umbral_ms': umbral_ms, 'ventana_s': ventana_s}
 
 
 def analizar_bloqueos(lineas):
@@ -162,7 +202,18 @@ def f1(x, d=1):
 
 
 def etiquetas(niv):
-    return sorted(p.name[len('caos_'):-len('.json')] for p in niv.glob('caos_caos_instancias_*.json'))
+    nombres = {p.name[len('caos_'):-len('.json')] for p in niv.glob('caos_caos_instancias_*.json')}
+    nombres |= {p.name[len('caos_'):-len('.json')] for p in niv.glob('caos_caos_backend_kill_*.json')}
+    return sorted(nombres)
+
+
+def registros_de_instancias(logs, etiqueta):
+    resultado = [('i1', logs / f'backend_carga_{etiqueta}.log')]
+    for ruta in sorted(logs.glob(f'backend_carga_{etiqueta}_i*.log')):
+        m = re.search(r'_i(\d+)\.log$', ruta.name)
+        if m:
+            resultado.append(('i' + m.group(1), ruta))
+    return resultado
 
 
 def construir(raiz):
@@ -177,11 +228,18 @@ def construir(raiz):
         conexiones = leer_texto(niv / f'conexiones_{etiqueta}.csv')
         reposo = leer_texto(niv / f'reposo_{etiqueta}.csv')
         reposo_sql = leer_texto(niv / f'reposo_sql_{etiqueta}.txt')
-        estados = [leer_json(p) for p in sorted(niv.glob(f'estado_instancia_{etiqueta}_i*.json'))]
+        estados = [leer_json(p) for p in sorted(niv.glob(f'instancia_estado_{etiqueta}_i*.json'))]
+        intentos = {}
+        for nombre, ruta in registros_de_instancias(logs, etiqueta):
+            texto = leer_texto(ruta)
+            if texto:
+                intentos[nombre] = analizar_intentos(texto)
         filas.append({
             'etiqueta': etiqueta,
             'evento': caos.get('evento'),
-            'instancias': caos.get('instancias'),
+            'instancias': caos.get('instancias') or 1,
+            'esperas': analizar_esperas(niv / f'k6_{etiqueta}.csv.gz', t_evento),
+            'intentos': intentos,
             't_victima_ok_s': (caos['t_victima_ok'] - caos['t_victima_arrancada']) if caos.get('t_victima_ok') and caos.get('t_victima_arrancada') else None,
             'balanceador': analizar_balanceador(lb, t_evento) if lb else None,
             'bloqueos': analizar_bloqueos(bloqueos) if bloqueos else None,
@@ -206,11 +264,23 @@ def a_markdown(filas):
         L.append(f"| {f['etiqueta']} | {b['peticiones']} | {fmt(b['antes'])} | {fmt(b['despues'])} | {b['sin_servidor']} | {fmt(b['errores_5xx'])} | "
                  f"{', '.join(f'{k}: {f1(v)}' for k, v in sorted(b['retirada_s'].items())) or 'ninguna'} | "
                  f"{', '.join(f'{k}: {f1(v)}' for k, v in sorted(b['reincorporacion_s'].items())) or 'ninguna'} | {f1(f['t_victima_ok_s'])} |")
+    L += ['', '## Esperas largas tras el evento', '',
+          '| Escenario | Peticiones en los 30 s siguientes | Con 2 s o más de espera | Espera máxima (ms) |', '|---|---|---|---|']
+    for f in filas:
+        e = f['esperas']
+        if e:
+            L.append(f"| {f['etiqueta']} | {e['peticiones']} | {e['lentas']} | {f1(e['maximo_ms'], 0)} |")
     L += ['', '## Tareas programadas (tabla `shedlock`)', '',
           '| Escenario | Tarea | Ejecuciones | Instancias que la ejecutaron | Bloqueos tomados antes de vencer el anterior |', '|---|---|---|---|---|']
     for f in filas:
         for nombre, r in sorted((f['bloqueos'] or {}).items()):
             L.append(f"| {f['etiqueta']} | {nombre} | {r['ejecuciones']} | {r['instancias']} | {r['solapes']} |")
+    L += ['', '## Coordinación de las tareas: intentos de cada instancia (registro de ShedLock)', '',
+          '| Escenario | Tarea | Instancia | Tomó el bloqueo y la ejecutó | Se saltó la tarea (otra tenía el bloqueo) |', '|---|---|---|---|---|']
+    for f in filas:
+        for instancia, tareas in sorted(f['intentos'].items()):
+            for tarea, r in sorted(tareas.items()):
+                L.append(f"| {f['etiqueta']} | {tarea} | {instancia} | {r['ejecuto']} | {r['se_salto']} |")
     L += ['', '## Conexiones a la base', '',
           '| Escenario | Instancias | Conexiones de escucha, máximo | Conexiones de escucha al final | Conexiones totales, máximo |', '|---|---|---|---|---|']
     for f in filas:
@@ -228,7 +298,8 @@ def a_markdown(filas):
     for f in filas:
         for e in f['estados']:
             L.append(f"| {f['etiqueta']} | {e['instancia']} | {e['corriendo']} | {e['codigo_salida']} | {e['reinicios']} | {e['oom']} |")
-    L += ['', '> Las tareas se fuerzan a correr cada minuto; cada una conserva su bloqueo entre 5 y 10 minutos. «Bloqueos tomados antes de vencer el anterior» debe ser 0: si no, dos instancias ejecutaron la misma tarea a la vez.', '']
+    L += ['', '> «Esperas largas»: peticiones que tardaron 2 s o más en los 30 s siguientes al evento. Con una caída abrupta, el balanceador sigue enviando peticiones a la instancia muerta hasta detectarla; con el tiempo de conexión configurado, esas peticiones esperan y luego se reenvían a otra instancia (no fallan, pero tardan).',
+          '', '> Las tareas se fuerzan a correr cada minuto; cada una conserva su bloqueo entre 5 y 10 minutos. «Bloqueos tomados antes de vencer el anterior» debe ser 0: si no, dos instancias ejecutaron la misma tarea a la vez.', '']
     return L
 
 

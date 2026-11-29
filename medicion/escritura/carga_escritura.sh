@@ -789,6 +789,8 @@ correr_nivel_escritura() {
       muestrear "$(nombre_instancia "$v" "$i")" "$SAL/niveles/stats_${etiqueta}_i$i.csv" &
       muestreadores_extra="$muestreadores_extra $!"
     done
+  elif [ "$MODO_INSTANCIAS" = 1 ]; then
+    reposo_instancias "$v" 1 "$etiqueta"
   fi
   vigilante=""
   if [ "$ABORTAR_SI_CAE" = 1 ]; then

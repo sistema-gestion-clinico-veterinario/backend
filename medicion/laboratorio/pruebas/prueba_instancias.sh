@@ -53,7 +53,8 @@ contiene "sincaida fuerza la tarea de recordatorios" "${ENV_MULTI[*]}" "REMINDER
 contiene "sincaida fuerza la purga de cuentas" "${ENV_MULTI[*]}" "APP_ACCOUNT_CLOSURE_PURGE_CRON=0 * * * * *"
 contiene "sincaida fuerza la revisión de autorizaciones" "${ENV_MULTI[*]}" "APP_PET_AUTHORIZATION_REVIEW_CRON=0 * * * * *"
 contiene "sincaida fuerza el cierre de vínculos" "${ENV_MULTI[*]}" "APP_PET_LINK_EXPIRATION_CRON=0 * * * * *"
-igual "sincaida: 5 variables (10 argumentos)" "${#ENV_MULTI[@]}" "10"
+contiene "sincaida registra los bloqueos de ShedLock" "${ENV_MULTI[*]}" "LOGGING_LEVEL_NET_JAVACRUMBS_SHEDLOCK=DEBUG"
+igual "sincaida: 6 variables (12 argumentos)" "${#ENV_MULTI[@]}" "12"
 
 mkdir -p "$TMP/codigo/src/test/resources/keys"
 printf -- '-----BEGIN PRIVATE KEY-----\r\nAAAA\r\nBBBB\r\n-----END PRIVATE KEY-----\r\n' > "$TMP/codigo/src/test/resources/keys/e2e_private_key.pem"
@@ -68,6 +69,7 @@ contiene "iniciar_backend admite otro nombre de contenedor" "$(cat "$ARNES")" '$
 contiene "iniciar_backend admite otro puerto" "$(cat "$ARNES")" '${PUERTO_HOST:-$PUERTO}'
 contiene "iniciar_backend conserva las llaves por archivo por defecto" "$(cat "$ARNES")" '${JWT_PRIVADA_LAB:-file:/app/keys/private_key.pem}'
 contiene "k6 entra por el balanceador cuando hay varias instancias" "$(cat "$ARNES")" 'BASE_URL="$url_k6"'
+contiene "el reposo también se mide con una sola instancia" "$(cat "$ARNES")" 'reposo_instancias "$v" 1 "$etiqueta"'
 contiene "el modo de instancias es opcional" "$(cat "$ARNES")" '[ "$MODO_INSTANCIAS" = 1 ] && inst="$(prefijo_instancias "$prefijo")"'
 
 cuerpo_salud="$(sed -n '/^esperar_salud() {/,/^}/p' "$ARNES")"
