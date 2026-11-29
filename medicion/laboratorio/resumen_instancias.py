@@ -104,7 +104,7 @@ def analizar_intentos(lineas):
 def analizar_esperas(ruta, t_evento, umbral_ms=2000, ventana_s=30):
     if t_evento is None:
         return None
-    peticiones = lentas = 0
+    peticiones = lentas = fallidas = 0
     maximo = 0.0
     try:
         with gzip.open(ruta, 'rt', encoding='utf-8', errors='replace', newline='') as f:
@@ -120,9 +120,12 @@ def analizar_esperas(ruta, t_evento, umbral_ms=2000, ventana_s=30):
                     maximo = max(maximo, ms)
                     if ms >= umbral_ms:
                         lentas += 1
+                    estado = fila.get('status', '')
+                    if fila.get('error') or estado in ('', '0') or (estado.isdigit() and int(estado) >= 500):
+                        fallidas += 1
     except OSError:
         return None
-    return {'peticiones': peticiones, 'lentas': lentas, 'maximo_ms': maximo, 'umbral_ms': umbral_ms, 'ventana_s': ventana_s}
+    return {'peticiones': peticiones, 'lentas': lentas, 'fallidas': fallidas, 'maximo_ms': maximo, 'umbral_ms': umbral_ms, 'ventana_s': ventana_s}
 
 
 def analizar_bloqueos(lineas):
@@ -265,11 +268,11 @@ def a_markdown(filas):
                  f"{', '.join(f'{k}: {f1(v)}' for k, v in sorted(b['retirada_s'].items())) or 'ninguna'} | "
                  f"{', '.join(f'{k}: {f1(v)}' for k, v in sorted(b['reincorporacion_s'].items())) or 'ninguna'} | {f1(f['t_victima_ok_s'])} |")
     L += ['', '## Esperas largas tras el evento', '',
-          '| Escenario | Peticiones en los 30 s siguientes | Con 2 s o más de espera | Espera máxima (ms) |', '|---|---|---|---|']
+          '| Escenario | Peticiones en los 30 s siguientes | Fallidas | Con 2 s o más de espera | Espera máxima (ms) |', '|---|---|---|---|---|']
     for f in filas:
         e = f['esperas']
         if e:
-            L.append(f"| {f['etiqueta']} | {e['peticiones']} | {e['lentas']} | {f1(e['maximo_ms'], 0)} |")
+            L.append(f"| {f['etiqueta']} | {e['peticiones']} | {e['fallidas']} | {e['lentas']} | {f1(e['maximo_ms'], 0)} |")
     L += ['', '## Tareas programadas (tabla `shedlock`)', '',
           '| Escenario | Tarea | Ejecuciones | Instancias que la ejecutaron | Bloqueos tomados antes de vencer el anterior |', '|---|---|---|---|---|']
     for f in filas:

@@ -126,10 +126,13 @@ class Esperas(unittest.TestCase):
         ruta = Path(d) / 'k6.csv.gz'
         with gzip.open(ruta, 'wt', encoding='utf-8', newline='') as f:
             w = csv.writer(f)
-            w.writerow(['metric_name', 'timestamp', 'metric_value', 'status'])
-            for t, ms in filas:
-                w.writerow(['http_req_duration', t, ms, 200])
-            w.writerow(['http_reqs', 100, 1, 200])
+            w.writerow(['metric_name', 'timestamp', 'metric_value', 'status', 'error'])
+            for fila in filas:
+                t, ms = fila[0], fila[1]
+                estado = fila[2] if len(fila) > 2 else 200
+                error = fila[3] if len(fila) > 3 else ''
+                w.writerow(['http_req_duration', t, ms, estado, error])
+            w.writerow(['http_reqs', 100, 1, 200, ''])
         return ruta
 
     def test_cuenta_las_esperas_largas_solo_en_la_ventana_posterior_al_evento(self):
@@ -139,6 +142,12 @@ class Esperas(unittest.TestCase):
         self.assertEqual(r['peticiones'], 5)
         self.assertEqual(r['lentas'], 3)
         self.assertEqual(r['maximo_ms'], 3050)
+
+    def test_cuenta_las_peticiones_fallidas_por_estado_sin_respuesta_o_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            ruta = self.csv_k6(d, [(101, 20, 200), (102, 5, 503), (103, 5, 0), (104, 5, '', 'dial'), (105, 5, 401), (106, 5, 500), (140, 5, 503)])
+            r = ri.analizar_esperas(ruta, 100)
+        self.assertEqual((r['peticiones'], r['fallidas']), (6, 4))
 
     def test_sin_archivo_o_sin_evento(self):
         self.assertIsNone(ri.analizar_esperas('/no/existe.csv.gz', 100))
@@ -213,7 +222,7 @@ class Informe(unittest.TestCase):
         self.assertIn('| 2 | 2 | 2 |', texto)
         self.assertIn('1,00', texto)
         self.assertIn('Esperas largas', texto)
-        self.assertIn('| 1 | 1 | 3012 |', texto)
+        self.assertIn('| 1 | 0 | 1 | 3012 |', texto)
         self.assertIn('| caos_instancias_kill_volver_n2_100 | purga-cuentas-cerradas | i1 | 1 | 0 |', texto)
         self.assertIn('| caos_instancias_kill_volver_n2_100 | purga-cuentas-cerradas | i2 | 0 | 1 |', texto)
 
