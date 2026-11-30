@@ -6,13 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       fase:
-        description: "humo = una corrida corta por perfil; bateria = 6 configuraciones x 3 repeticiones; arreglo = 4 configuraciones x 3 repeticiones con el codigo corregido; desglose = tiempos por fase del inicio de sesion"
+        description: "humo = una corrida corta por perfil; bateria = 6 configuraciones x 3 repeticiones; arreglo = 4 configuraciones x 3 repeticiones con el codigo corregido; desglose = tiempos por fase del inicio de sesion; escalera = de 100 a 400 usuarios en Render Standard"
         type: choice
         options:
           - humo
           - bateria
           - arreglo
           - desglose
+          - escalera
         default: humo
       codigo:
         description: "Rama o commit del backend que se prueba"
@@ -65,7 +66,7 @@ jobs:
         run: |
           fase="${ENTRADA_FASE:-$(tr -d '[:space:]' < medicion/plan-pago/FASE)}"
           codigo="${ENTRADA_CODIGO:-$(tr -d '[:space:]' < medicion/plan-pago/CODIGO)}"
-          case "$fase" in humo|bateria|arreglo|desglose) ;; *) echo "::error::fase no válida: '$fase' (usa humo, bateria, arreglo o desglose)"; exit 1 ;; esac
+          case "$fase" in humo|bateria|arreglo|desglose|escalera) ;; *) echo "::error::fase no válida: '$fase' (usa humo, bateria, arreglo, desglose o escalera)"; exit 1 ;; esac
           echo "fase=$fase" >> "$GITHUB_OUTPUT"
           echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
           echo "Fase: $fase; código probado: $codigo"
@@ -353,5 +354,62 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: plan-pago-desglose-r${{ matrix.repeticion }}
+          path: resultados-*/
+          if-no-files-found: warn
+
+  escalera:
+    name: Escalera ${{ matrix.entrada }} repetición ${{ matrix.repeticion }}
+    needs: [verificacion, preparar]
+    if: ${{ needs.preparar.outputs.fase == 'escalera' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+
+    steps:
+      - name: Descargar el arnés de medición
+        uses: actions/checkout@v4
+
+      - name: Descargar el código que se prueba
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preparar.outputs.codigo }}
+          path: .despues
+
+      - name: Preparar el código con la imagen del laboratorio y comprobar las llaves de prueba
+        run: |
+          cp Dockerfile.measurement .despues/Dockerfile.measurement
+          test -f .despues/src/test/resources/keys/e2e_private_key.pem
+          test -f .despues/src/test/resources/keys/e2e_public_key.pem
+          grep -q '^ENV JAVA_OPTS=' .despues/Dockerfile
+
+      - name: Instalar k6
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "2.4.0"
+
+      - name: Subir de 100 a 400 usuarios con esta forma de subida
+        env:
+          ITER_POR_VU: "40"
+          ENTRADA: ${{ matrix.entrada }}
+        run: |
+          perfil="${ENTRADA%%@*}"
+          rampa="${ENTRADA##*@}"
+          RESULTADOS_DIR="$GITHUB_WORKSPACE/resultados-$perfil-$rampa" PERFIL_LAB="$perfil" PLAN_CARGA="medicion/plan-pago/PLAN_$rampa" bash medicion/escritura/carga_escritura.sh
+
+      - name: Guardar los resultados como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-pago-escalera-${{ matrix.entrada == 'RENDER-STANDARD@ESCALERA_LENTA' && 'gradual' || 'rapida' }}-r${{ matrix.repeticion }}
           path: resultados-*/
           if-no-files-found: warn
