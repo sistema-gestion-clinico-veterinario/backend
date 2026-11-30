@@ -358,7 +358,7 @@ jobs:
           if-no-files-found: warn
 
   escalera:
-    name: Escalera ${{ matrix.entrada }} repetición ${{ matrix.repeticion }}
+    name: Escalera ${{ matrix.codigo }} ${{ matrix.entrada }} repetición ${{ matrix.repeticion }}
     needs: [verificacion, preparar]
     if: ${{ needs.preparar.outputs.fase == 'escalera' }}
     runs-on: ubuntu-24.04
@@ -368,12 +368,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
-          - { repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
-          - { repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: green-panel-despues, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-panel-despues, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-panel-despues, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-salud-despues, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-salud-despues, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-salud-despues, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-salud-despues, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: green-salud-despues, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: green-salud-despues, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
 
     steps:
       - name: Descargar el arnés de medición
@@ -382,7 +385,7 @@ jobs:
       - name: Descargar el código que se prueba
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.preparar.outputs.codigo }}
+          ref: ${{ matrix.codigo }}
           path: .despues
 
       - name: Preparar el código con la imagen del laboratorio y comprobar las llaves de prueba
@@ -410,6 +413,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: plan-pago-escalera-${{ matrix.entrada == 'RENDER-STANDARD@ESCALERA_LENTA' && 'gradual' || 'rapida' }}-r${{ matrix.repeticion }}
+          name: plan-pago-escalera-${{ matrix.codigo }}-${{ matrix.entrada == 'RENDER-STANDARD@ESCALERA_LENTA' && 'gradual' || 'rapida' }}-r${{ matrix.repeticion }}
           path: resultados-*/
           if-no-files-found: warn
