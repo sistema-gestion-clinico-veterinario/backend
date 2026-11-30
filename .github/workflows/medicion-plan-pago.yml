@@ -368,15 +368,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { codigo: green-panel-despues, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { codigo: green-panel-despues, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { codigo: green-panel-despues, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { codigo: green-salud-despues, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { codigo: green-salud-despues, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { codigo: green-salud-despues, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
-          - { codigo: green-salud-despues, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
-          - { codigo: green-salud-despues, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
-          - { codigo: green-salud-despues, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: green-salud-limitador, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-salud-limitador, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-salud-limitador, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_LENTA" }
+          - { codigo: green-salud-limitador, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: green-salud-limitador, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: green-salud-limitador, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: main, repeticion: 1, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: main, repeticion: 2, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
+          - { codigo: main, repeticion: 3, entrada: "RENDER-STANDARD@ESCALERA_RAPIDA" }
 
     steps:
       - name: Descargar el arnés de medición
