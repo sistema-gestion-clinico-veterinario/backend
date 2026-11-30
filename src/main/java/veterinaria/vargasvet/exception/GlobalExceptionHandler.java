@@ -82,6 +82,13 @@ public class GlobalExceptionHandler {
                 .body(new ApiResponse<>(false, ex.getMessage(), null));
     }
 
+    @ExceptionHandler(ServicioSaturadoException.class)
+    public ResponseEntity<ApiResponse<Void>> handleServicioSaturado(ServicioSaturadoException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header("Retry-After", String.valueOf(ex.getReintentarEnSegundos()))
+                .body(new ApiResponse<>(false, ServicioSaturadoException.MENSAJE, null));
+    }
+
     @ExceptionHandler(AutorizacionIaRequeridaException.class)
     public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> handleAutorizacionIa(AutorizacionIaRequeridaException ex) {
         java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();

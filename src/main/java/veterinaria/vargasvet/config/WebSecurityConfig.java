@@ -241,13 +241,32 @@ public class WebSecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder(
-            @org.springframework.beans.factory.annotation.Value("${security.bcrypt-strength:12}") int strength) {
+            @org.springframework.beans.factory.annotation.Value("${security.bcrypt-strength:12}") int strength,
+            @org.springframework.beans.factory.annotation.Value("${security.bcrypt-max-concurrent:0}") int concurrenciaConfigurada,
+            @org.springframework.beans.factory.annotation.Value("${security.bcrypt-max-wait-ms:10000}") long esperaMaximaMs,
+            @org.springframework.beans.factory.annotation.Value("${security.bcrypt-max-queue:64}") int maximoEnEspera) {
         if (strength < 10 || strength > 14) {
             throw new IllegalStateException("security.bcrypt-strength debe estar entre 10 y 14");
         }
+        if (concurrenciaConfigurada < 0 || concurrenciaConfigurada > 64) {
+            throw new IllegalStateException("security.bcrypt-max-concurrent debe estar entre 0 (automático) y 64");
+        }
+        if (esperaMaximaMs < 100 || esperaMaximaMs > 60_000) {
+            throw new IllegalStateException("security.bcrypt-max-wait-ms debe estar entre 100 y 60000");
+        }
+        if (maximoEnEspera < 0 || maximoEnEspera > 10_000) {
+            throw new IllegalStateException("security.bcrypt-max-queue debe estar entre 0 y 10000");
+        }
+        int concurrencia = concurrenciaConfigurada == 0
+                ? Math.max(1, Runtime.getRuntime().availableProcessors())
+                : concurrenciaConfigurada;
         org.slf4j.LoggerFactory.getLogger(WebSecurityConfig.class)
-                .info("Contraseñas protegidas con BCrypt, factor de costo {}", strength);
-        return new BCryptPasswordEncoder(strength);
+                .info("Contraseñas protegidas con BCrypt, factor de costo {}; verificaciones simultáneas: {}, "
+                        + "espera máxima: {} ms, máximo en espera: {}",
+                        strength, concurrencia, esperaMaximaMs, maximoEnEspera);
+        return new veterinaria.vargasvet.security.CodificadorConLimiteDeConcurrencia(
+                new BCryptPasswordEncoder(strength), concurrencia,
+                java.time.Duration.ofMillis(esperaMaximaMs), maximoEnEspera);
     }
 
     @Bean
