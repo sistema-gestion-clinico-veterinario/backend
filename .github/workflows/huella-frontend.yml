@@ -1,0 +1,30 @@
+name: "Huella de carbono del front-end · Semanal"
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: huella-frontend
+  cancel-in-progress: false
+
+jobs:
+  medir:
+    name: Medir y registrar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v6
+
+      - name: Instalar dependencias del medidor
+        run: npm ci --prefix ops/huella
+
+      - name: Medir la página de acceso y registrar la fila
+        env:
+          NAVEGADOR_CANAL: chrome
+        run: bash ops/huella/registrar-huella-frontend.sh
