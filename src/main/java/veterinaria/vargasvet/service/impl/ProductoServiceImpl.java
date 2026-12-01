@@ -139,7 +139,6 @@ public class ProductoServiceImpl implements ProductoService {
         producto.setPrecio(request.getPrecio());
         producto.setCosto(request.getCosto());
         producto.setMarcaProducto(marca);
-        producto.setMarca(marca.getNombre());
         producto.setControlStock(request.getControlStock());
         producto.setStock(request.getControlStock() == TipoControlStock.LOTES
                 ? 0 : (request.getStock() != null ? request.getStock() : 0));
@@ -180,7 +179,7 @@ public class ProductoServiceImpl implements ProductoService {
                 request.getMarcaId(), producto.getCompany().getId(),
                 marcaActualId != null && marcaActualId.equals(request.getMarcaId()));
         String marcaAnterior = producto.getMarcaProducto() != null
-                ? producto.getMarcaProducto().getNombre() : producto.getMarca();
+                ? producto.getMarcaProducto().getNombre() : null;
         TipoControlStock controlSolicitado = request.getControlStock();
         if (producto.getControlStock() != controlSolicitado) {
             if ((producto.getStock() != null && producto.getStock() > 0)
@@ -196,7 +195,6 @@ public class ProductoServiceImpl implements ProductoService {
         producto.setPrecio(request.getPrecio());
         producto.setCosto(request.getCosto());
         producto.setMarcaProducto(marca);
-        producto.setMarca(marca.getNombre());
         if (producto.getControlStock() == TipoControlStock.DIRECTO && request.getStock() != null) {
             producto.setStock(request.getStock());
         } else if (producto.getControlStock() == TipoControlStock.LOTES) {
@@ -328,8 +326,6 @@ public class ProductoServiceImpl implements ProductoService {
         if (p.getMarcaProducto() != null) {
             r.setMarcaId(p.getMarcaProducto().getId());
             r.setMarca(p.getMarcaProducto().getNombre());
-        } else {
-            r.setMarca(p.getMarca());
         }
         r.setStock(p.getStock());
         r.setControlStock(p.getControlStock());

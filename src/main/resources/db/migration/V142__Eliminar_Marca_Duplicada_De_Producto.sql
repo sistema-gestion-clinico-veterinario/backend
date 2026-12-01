@@ -1,0 +1,1 @@
+ALTER TABLE producto DROP COLUMN IF EXISTS marca;

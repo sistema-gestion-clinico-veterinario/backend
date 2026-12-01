@@ -38,9 +38,6 @@ public class Producto {
     @Column(name = "costo", precision = 10, scale = 2)
     private BigDecimal costo;
 
-    @Column(name = "marca", length = 80)
-    private String marca;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "marca_id")
     private MarcaProducto marcaProducto;
