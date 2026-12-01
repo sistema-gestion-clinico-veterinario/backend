@@ -38,9 +38,8 @@ public class PermisosDelRol {
         }
 
         Optional<RolVistaPermiso> de(String codigoDeVista) {
-            Optional<RolVistaPermiso> conocido = porCodigoDeVista.get(codigoDeVista);
-            if (conocido != null) {
-                return conocido;
+            if (porCodigoDeVista.containsKey(codigoDeVista)) {
+                return porCodigoDeVista.get(codigoDeVista);
             }
             if (rolCompletoCargado) {
                 return Optional.empty();

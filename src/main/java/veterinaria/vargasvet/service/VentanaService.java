@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import veterinaria.vargasvet.domain.entity.Ventana;
+import veterinaria.vargasvet.dto.request.VentanaRequest;
 import veterinaria.vargasvet.dto.response.VentanaResponse;
 import veterinaria.vargasvet.exception.ResourceNotFoundException;
 import veterinaria.vargasvet.repository.VentanaRepository;
@@ -33,9 +34,15 @@ public class VentanaService {
     }
 
     @Transactional
-    public VentanaResponse crear(Ventana ventana) {
-        ventana.setCodigo(normalizarCodigo(ventana.getCodigo()));
-        ventana.setGrupo(normalizarTexto(ventana.getGrupo()));
+    public VentanaResponse crear(VentanaRequest datos) {
+        Ventana ventana = new Ventana();
+        ventana.setCodigo(normalizarCodigo(datos.codigo()));
+        ventana.setNombre(datos.nombre());
+        ventana.setGrupo(normalizarTexto(datos.grupo()));
+        ventana.setOrden(datos.ordenOCero());
+        ventana.setActivo(datos.activoPorDefecto());
+        ventana.setIcono(datos.icono());
+        ventana.setPresentacionDefault(datos.presentacionOAgrupada());
         if (ventanaRepository.findByCodigo(ventana.getCodigo()) != null) {
             throw new IllegalArgumentException("Ya existe una ventana con el código: " + ventana.getCodigo());
         }
@@ -46,7 +53,7 @@ public class VentanaService {
     }
 
     @Transactional
-    public VentanaResponse actualizar(Integer id, Ventana datos) {
+    public VentanaResponse actualizar(Integer id, VentanaRequest datos) {
         Ventana ventana = ventanaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Ventana no encontrada"));
 
@@ -54,10 +61,10 @@ public class VentanaService {
         Integer ordenAnterior = ventana.getOrden();
         boolean activaAnterior = ventana.isActivo();
 
-        ventana.setNombre(datos.getNombre());
-        ventana.setGrupo(normalizarTexto(datos.getGrupo()));
-        ventana.setOrden(datos.getOrden());
-        ventana.setActivo(datos.isActivo());
+        ventana.setNombre(datos.nombre());
+        ventana.setGrupo(normalizarTexto(datos.grupo()));
+        ventana.setOrden(datos.ordenOCero());
+        ventana.setActivo(datos.activoPorDefecto());
 
         Ventana guardada = ventanaRepository.save(ventana);
         List<String> cambios = new ArrayList<>();
