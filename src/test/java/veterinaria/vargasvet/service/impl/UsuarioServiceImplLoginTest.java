@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -65,6 +66,9 @@ class UsuarioServiceImplLoginTest {
     @Mock ApoderadoRepository apoderadoRepository;
     @Mock veterinaria.vargasvet.repository.UsuarioEmpresaCredencialRepository credencialRepository;
 
+    @Spy org.springframework.transaction.support.TransactionOperations transacciones =
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction();
+
     @InjectMocks UsuarioServiceImpl service;
 
     private Usuario usuarioValido() {
@@ -125,6 +129,82 @@ class UsuarioServiceImplLoginTest {
         dto.setUsername("ana.qa");
         dto.setPassword("Password-123");
         return dto;
+    }
+
+    @Test
+    void quienPierdeElAccesoMientrasSeVerificaLaContrasenaNoEntra() {
+        Company company = vargasVet();
+        Usuario usuario = conRolEnLaEmpresa(usuarioValido(), company);
+        when(companyRepository.findBySlug("vargas-vet")).thenReturn(Optional.of(company));
+        when(usuarioRepository.findAllByUsernameIgnoreCase("ana.qa")).thenReturn(List.of(usuario));
+        when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true, false);
+        when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
+        when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(usuario));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
+
+        assertThatThrownBy(() -> service.login(loginConSlug("vargas-vet")))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessage("Credenciales inválidas");
+
+        verify(authenticationAuditService).recordLoginFailure(
+                usuario, "ana.qa", "acceso a la clínica revocado durante el inicio de sesión");
+        verifyNoInteractions(tokenProvider);
+    }
+
+    @Test
+    void quienPierdeElAccesoMientrasSeVerificaConGoogleNoEntra() {
+        Company company = vargasVet();
+        Usuario usuario = conRolEnLaEmpresa(usuarioValido(), company);
+        when(usuarioRepository.findAllByEmailIgnoreCase("ana@example.test")).thenReturn(List.of(usuario));
+        when(companyRepository.findBySlug("vargas-vet")).thenReturn(Optional.of(company));
+        when(companyMembershipService.hasAnyMembership(10, 7)).thenReturn(true);
+        when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true, false);
+        when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(usuario));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
+
+        assertThatThrownBy(() -> service.loginWithGoogle("ana@example.test", "vargas-vet"))
+                .isInstanceOf(veterinaria.vargasvet.exception.GoogleClinicAccessException.class);
+
+        verify(authenticationAuditService).recordLoginFailure(
+                usuario, "ana@example.test", "acceso a la clínica revocado durante el inicio de sesión");
+        verifyNoInteractions(tokenProvider);
+    }
+
+    @Test
+    void unAdministradorQuePierdeElRolDePlataformaMientrasSeVerificaLaContrasenaNoEntra() {
+        Usuario conRol = usuarioValido();
+        conRol.setId(1);
+        conRol.setUsername("root");
+        veterinaria.vargasvet.domain.entity.Role rol = new veterinaria.vargasvet.domain.entity.Role();
+        rol.setId(1);
+        rol.setName("ROLE_ADMIN_PLATAFORMA");
+        rol.setActivo(true);
+        rol.setScope(veterinaria.vargasvet.domain.enums.RoleScope.PLATFORM);
+        rol.setPurpose(veterinaria.vargasvet.domain.enums.RolePurpose.PLATFORM_ADMIN);
+        veterinaria.vargasvet.domain.entity.UsuarioPorRol asignacion = new veterinaria.vargasvet.domain.entity.UsuarioPorRol();
+        asignacion.setUsuario(conRol);
+        asignacion.setRol(rol);
+        conRol.getUsuariosPorRol().add(asignacion);
+        Usuario sinRol = usuarioValido();
+        sinRol.setId(1);
+        sinRol.setUsername("root");
+        when(usuarioRepository.findByUsernameAndCompanyIsNull("root")).thenReturn(Optional.of(conRol));
+        when(credencialRepository.findByUsuarioIdAndCompanyIsNull(1)).thenReturn(Optional.of(credencialValida()));
+        when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(sinRol));
+        veterinaria.vargasvet.dto.request.AdminLoginDTO dto = new veterinaria.vargasvet.dto.request.AdminLoginDTO();
+        dto.setUsername("root");
+        dto.setPassword("Password-123");
+
+        assertThatThrownBy(() -> service.adminLogin(dto))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessage("Credenciales inválidas");
+
+        verify(authenticationAuditService).recordLoginFailure(
+                sinRol, "root", "rol de plataforma revocado durante el inicio de sesión");
+        verifyNoInteractions(tokenProvider);
     }
 
     @Test
@@ -220,6 +300,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial));
         when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(elCorrecto));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
         when(tokenProvider.createToken(any(), any(), any(), any(), any(), any(), any(), anyLong(), anyLong(), anyString()))
                 .thenReturn("access-token");
         when(tokenProvider.createRefreshToken(anyString(), any(), any(), anyString(), anyLong()))
@@ -250,6 +332,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
         when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(usuario));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
         org.mockito.ArgumentCaptor<String> sessionOfAccessToken = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.ArgumentCaptor<String> sessionOfRefreshToken = org.mockito.ArgumentCaptor.forClass(String.class);
         when(tokenProvider.createToken(any(), any(), any(), any(), any(), any(), any(), anyLong(), anyLong(),
@@ -273,6 +357,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
         when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(sinRol));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
 
         assertThatThrownBy(() -> service.login(loginConSlug("vargas-vet")))
                 .isInstanceOf(org.springframework.security.authentication.DisabledException.class)
@@ -293,6 +379,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
         when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(soloEnOtra));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
 
         assertThatThrownBy(() -> service.login(loginConSlug("vargas-vet")))
                 .isInstanceOf(org.springframework.security.authentication.DisabledException.class);
@@ -309,6 +397,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasAnyMembership(10, 7)).thenReturn(true);
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(sinRol));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
 
         assertThatThrownBy(() -> service.loginWithGoogle("Ana@Example.test", "vargas-vet"))
                 .isInstanceOf(org.springframework.security.authentication.DisabledException.class)
@@ -327,6 +417,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasAnyMembership(10, 7)).thenReturn(true);
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(conRol));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
         tokensDeSesion();
 
         AuthResponse response = service.loginWithGoogle("ana@example.test", "vargas-vet");
@@ -344,6 +436,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasAnyMembership(10, 7)).thenReturn(true);
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(usuario));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
         tokensDeSesion();
     }
 
@@ -385,6 +479,8 @@ class UsuarioServiceImplLoginTest {
         when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencialValida()));
         when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(usuario));
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
         tokensDeSesion();
 
         service.login(loginConSlug("vargas-vet"));
