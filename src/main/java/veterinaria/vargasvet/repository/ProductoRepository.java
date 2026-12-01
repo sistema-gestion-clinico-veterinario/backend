@@ -25,7 +25,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
             "AND (:search IS NULL OR :search = '' " +
             "     OR LOWER(p.nombre) LIKE LOWER(CONCAT('%', :search, '%')) " +
             "     OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :search, '%')) " +
-            "     OR LOWER(COALESCE(mp.nombre, p.marca, '')) LIKE LOWER(CONCAT('%', :search, '%')) " +
+            "     OR LOWER(COALESCE(mp.nombre, '')) LIKE LOWER(CONCAT('%', :search, '%')) " +
             "     OR LOWER(COALESCE(p.codigoBarras, '')) LIKE LOWER(CONCAT('%', :search, '%'))) " +
             "AND (:categoriaId IS NULL OR p.categoria.id = :categoriaId) " +
             "AND (:activo IS NULL OR p.activo = :activo)")
