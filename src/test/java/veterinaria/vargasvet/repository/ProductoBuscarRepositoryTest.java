@@ -49,17 +49,17 @@ class ProductoBuscarRepositoryTest {
 
     @Test
     void devuelveSoloLosProductosDeLaEmpresaPedida() {
-        Producto propio = producto(clinica, "Alimento adulto", "SKU-1", null, alimentos, royal, null, true);
-        producto(otraClinica, "Alimento adulto", "SKU-9", null, categoria(otraClinica, "X"), marca(otraClinica, "Y"), null, true);
+        Producto propio = producto(clinica, "Alimento adulto", "SKU-1", null, alimentos, royal, true);
+        producto(otraClinica, "Alimento adulto", "SKU-9", null, categoria(otraClinica, "X"), marca(otraClinica, "Y"), true);
 
         assertThat(buscar(clinica, null, null, null).getContent()).extracting(Producto::getId).containsExactly(propio.getId());
     }
 
     @Test
     void losOrdenaPorNombreAscendente() {
-        Producto c = producto(clinica, "Collar", "SKU-C", null, alimentos, royal, null, true);
-        Producto a = producto(clinica, "Antipulgas", "SKU-A", null, alimentos, royal, null, true);
-        Producto b = producto(clinica, "Bravecto", "SKU-B", null, alimentos, royal, null, true);
+        Producto c = producto(clinica, "Collar", "SKU-C", null, alimentos, royal, true);
+        Producto a = producto(clinica, "Antipulgas", "SKU-A", null, alimentos, royal, true);
+        Producto b = producto(clinica, "Bravecto", "SKU-B", null, alimentos, royal, true);
 
         assertThat(buscar(clinica, null, null, null).getContent()).extracting(Producto::getId)
                 .containsExactly(a.getId(), b.getId(), c.getId());
@@ -67,8 +67,8 @@ class ProductoBuscarRepositoryTest {
 
     @Test
     void buscaPorNombreSinImportarMayusculas() {
-        Producto buscado = producto(clinica, "Shampoo Sensible", "SKU-1", null, alimentos, royal, null, true);
-        producto(clinica, "Collar", "SKU-2", null, alimentos, royal, null, true);
+        Producto buscado = producto(clinica, "Shampoo Sensible", "SKU-1", null, alimentos, royal, true);
+        producto(clinica, "Collar", "SKU-2", null, alimentos, royal, true);
 
         assertThat(buscar(clinica, "SHAMPOO", null, null).getContent()).extracting(Producto::getId).containsExactly(buscado.getId());
         assertThat(buscar(clinica, "ensib", null, null).getContent()).extracting(Producto::getId).containsExactly(buscado.getId());
@@ -76,32 +76,32 @@ class ProductoBuscarRepositoryTest {
 
     @Test
     void buscaPorSku() {
-        Producto buscado = producto(clinica, "Collar", "PRD-ABC123", null, alimentos, royal, null, true);
-        producto(clinica, "Correa", "PRD-XYZ999", null, alimentos, royal, null, true);
+        Producto buscado = producto(clinica, "Collar", "PRD-ABC123", null, alimentos, royal, true);
+        producto(clinica, "Correa", "PRD-XYZ999", null, alimentos, royal, true);
 
         assertThat(buscar(clinica, "abc12", null, null).getContent()).extracting(Producto::getId).containsExactly(buscado.getId());
     }
 
     @Test
     void buscaPorNombreDeLaMarcaDelCatalogo() {
-        Producto deRoyal = producto(clinica, "Alimento adulto", "SKU-1", null, alimentos, royal, null, true);
-        producto(clinica, "Alimento senior", "SKU-2", null, alimentos, hills, null, true);
+        Producto deRoyal = producto(clinica, "Alimento adulto", "SKU-1", null, alimentos, royal, true);
+        producto(clinica, "Alimento senior", "SKU-2", null, alimentos, hills, true);
 
         assertThat(buscar(clinica, "royal", null, null).getContent()).extracting(Producto::getId).containsExactly(deRoyal.getId());
     }
 
     @Test
     void buscaPorCodigoDeBarras() {
-        Producto buscado = producto(clinica, "Collar", "SKU-1", "7701234567890", alimentos, royal, null, true);
-        producto(clinica, "Correa", "SKU-2", null, alimentos, royal, null, true);
+        Producto buscado = producto(clinica, "Collar", "SKU-1", "7701234567890", alimentos, royal, true);
+        producto(clinica, "Correa", "SKU-2", null, alimentos, royal, true);
 
         assertThat(buscar(clinica, "4567", null, null).getContent()).extracting(Producto::getId).containsExactly(buscado.getId());
     }
 
     @Test
     void unTextoVacioONuloNoFiltra() {
-        producto(clinica, "Collar", "SKU-1", null, alimentos, royal, null, true);
-        producto(clinica, "Correa", "SKU-2", null, alimentos, royal, null, true);
+        producto(clinica, "Collar", "SKU-1", null, alimentos, royal, true);
+        producto(clinica, "Correa", "SKU-2", null, alimentos, royal, true);
 
         assertThat(buscar(clinica, "", null, null).getTotalElements()).isEqualTo(2);
         assertThat(buscar(clinica, null, null, null).getTotalElements()).isEqualTo(2);
@@ -109,9 +109,9 @@ class ProductoBuscarRepositoryTest {
 
     @Test
     void filtraPorCategoriaYPorEstado() {
-        Producto activoDeAlimentos = producto(clinica, "Alimento", "SKU-1", null, alimentos, royal, null, true);
-        producto(clinica, "Antibiotico", "SKU-2", null, medicinas, royal, null, true);
-        Producto inactivo = producto(clinica, "Snack", "SKU-3", null, alimentos, royal, null, false);
+        Producto activoDeAlimentos = producto(clinica, "Alimento", "SKU-1", null, alimentos, royal, true);
+        producto(clinica, "Antibiotico", "SKU-2", null, medicinas, royal, true);
+        Producto inactivo = producto(clinica, "Snack", "SKU-3", null, alimentos, royal, false);
 
         assertThat(buscar(clinica, null, alimentos.getId(), null).getContent()).extracting(Producto::getId)
                 .containsExactlyInAnyOrder(activoDeAlimentos.getId(), inactivo.getId());
@@ -123,9 +123,9 @@ class ProductoBuscarRepositoryTest {
 
     @Test
     void combinaTextoCategoriaYEstado() {
-        Producto buscado = producto(clinica, "Alimento adulto", "SKU-1", null, alimentos, royal, null, true);
-        producto(clinica, "Alimento adulto 2", "SKU-2", null, medicinas, royal, null, true);
-        producto(clinica, "Alimento adulto 3", "SKU-3", null, alimentos, royal, null, false);
+        Producto buscado = producto(clinica, "Alimento adulto", "SKU-1", null, alimentos, royal, true);
+        producto(clinica, "Alimento adulto 2", "SKU-2", null, medicinas, royal, true);
+        producto(clinica, "Alimento adulto 3", "SKU-3", null, alimentos, royal, false);
 
         assertThat(buscar(clinica, "adulto", alimentos.getId(), true).getContent()).extracting(Producto::getId)
                 .containsExactly(buscado.getId());
@@ -134,7 +134,7 @@ class ProductoBuscarRepositoryTest {
     @Test
     void paginaYCuentaElTotal() {
         for (int i = 1; i <= 5; i++) {
-            producto(clinica, "Producto " + i, "SKU-" + i, null, alimentos, royal, null, true);
+            producto(clinica, "Producto " + i, "SKU-" + i, null, alimentos, royal, true);
         }
 
         Page<Producto> segunda = productoRepository.buscar(clinica.getId(), null, null, null,
@@ -147,21 +147,13 @@ class ProductoBuscarRepositoryTest {
 
     @Test
     void incluyeLosProductosSinMarcaDelCatalogo() {
-        Producto sinMarca = producto(clinica, "Collar", "SKU-1", null, alimentos, null, null, true);
-        Producto conMarca = producto(clinica, "Correa", "SKU-2", null, alimentos, royal, null, true);
+        Producto sinMarca = producto(clinica, "Collar", "SKU-1", null, alimentos, null, true);
+        Producto conMarca = producto(clinica, "Correa", "SKU-2", null, alimentos, royal, true);
 
         Page<Producto> pagina = buscar(clinica, null, null, null);
 
         assertThat(pagina.getContent()).extracting(Producto::getId).containsExactly(sinMarca.getId(), conMarca.getId());
         assertThat(pagina.getTotalElements()).isEqualTo(2);
-    }
-
-    @Test
-    void buscaPorLaMarcaEnTextoCuandoNoHayMarcaDelCatalogo() {
-        Producto antiguo = producto(clinica, "Collar", "SKU-1", null, alimentos, null, "Generica Vet", true);
-        producto(clinica, "Correa", "SKU-2", null, alimentos, royal, null, true);
-
-        assertThat(buscar(clinica, "generica", null, null).getContent()).extracting(Producto::getId).containsExactly(antiguo.getId());
     }
 
     private Page<Producto> buscar(Company empresa, String texto, Long categoriaId, Boolean activo) {
@@ -196,7 +188,7 @@ class ProductoBuscarRepositoryTest {
     }
 
     private Producto producto(Company empresa, String nombre, String sku, String codigoBarras, CategoriaProducto categoria,
-                              MarcaProducto marca, String marcaEnTexto, boolean activo) {
+                              MarcaProducto marca, boolean activo) {
         Producto producto = new Producto();
         producto.setCompany(empresa);
         producto.setNombre(nombre);
@@ -204,7 +196,6 @@ class ProductoBuscarRepositoryTest {
         producto.setCodigoBarras(codigoBarras);
         producto.setCategoria(categoria);
         producto.setMarcaProducto(marca);
-        producto.setMarca(marcaEnTexto);
         producto.setPrecio(new BigDecimal("10.00"));
         producto.setStock(5);
         producto.setStockMinimo(1);

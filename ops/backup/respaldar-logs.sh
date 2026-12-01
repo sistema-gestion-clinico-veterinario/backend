@@ -31,8 +31,8 @@ trap 'codigo=$?; rm -rf "$TRABAJO"; exit "$codigo"' EXIT
 
 FECHA="$(date -u +%Y-%m-%dT%H%M%SZ)"
 PERIODO_HASTA="${BACKUP_LOGS_TO:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
-PERIODO_DESDE="${BACKUP_LOGS_FROM:-1970-01-01T00:00:00Z}"
 resolver_plan_recuperacion
+resolver_periodo_logs
 NOMBRE="softvet-logs-$FECHA"
 ARCHIVO_CIFRADO="$SALIDA/data-03.gpg"
 MANIFIESTO_CIFRADO="$SALIDA/meta-03.gpg"

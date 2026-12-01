@@ -45,6 +45,18 @@ Tras cada ejecución se debe comprobar que:
 - no quedó la IP temporal del runner en Supabase;
 - el destino contiene los componentes cifrados del mismo punto de recuperación.
 
+### Ventana del respaldo de logs
+
+El volcado completo de la base ya incluye `audit_logs` y `system_logs` en cada punto de recuperación. La exportación independiente y sanitizada de logs (`data-03.gpg`) se limita según la política de retención:
+
+| Política | Qué exporta |
+| --- | --- |
+| `p01` (diaria, 30 días) | Los últimos 8 días de logs. |
+| `p02` (semanal, 180 días) | Todo el historial. |
+| `p03` (mensual, 365 días) | Todo el historial. |
+
+La ventana de `p01` se cambia con la variable `BACKUP_LOGS_VENTANA_DIAS` (entero de 1 a 365). Para una ejecución manual que deba exportar un periodo concreto, define `BACKUP_LOGS_FROM` con una fecha en formato `2026-01-01T00:00:00Z`; esa variable prevalece sobre la política. El manifiesto de cada punto registra el periodo exportado.
+
 ## Monitoreo en SoftVet
 
 El workflow puede publicar un resumen operativo sanitizado en el panel **Respaldo y recuperación**. Esta integración no transmite archivos, credenciales, hashes, nombres de buckets ni claves GPG.
