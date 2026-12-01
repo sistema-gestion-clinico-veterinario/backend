@@ -575,3 +575,26 @@ Los estados globales quedan en 50 `Cumple`, 32 `No cumple`, 3 `Pendiente` y 6 `B
 - `CP-RNF02-01` cambia a `No cumple`: el criterio universal del 100 % de rechazo queda invalidado por los contraejemplos desplegados ya documentados. Una cuenta `OWN` sin asignaciones recibió HTTP 200 y diez clientes, diez historias y el detalle de una historia ajena; también se obtuvo el mismo conjunto al consultar empresa propia y ajena. No hace falta fabricar más operaciones para decidir que el estado actual falla, aunque la matriz negativa CRUD completa será obligatoria para certificar la corrección futura.
 
 Con esta consolidación ya no quedan casos en estado `Pendiente`. Los estados globales quedan en 51 `Cumple`, 34 `No cumple`, 0 `Pendiente` y 6 `Bloqueado`.
+
+## Disponibilidad: monitoreo del periodo (2026-12-01)
+
+- Caso: `CP-RNF09-01` (RNF-09). Precondición que lo bloqueaba: un periodo de monitoreo. Ya existe un registro mensual de UptimeRobot sobre el endpoint de salud del backend (`/api/v1/health`, consulta a la base de datos), con una comprobación cada 5 minutos.
+- Periodo: últimos 30 días hasta el 1 de diciembre de 2026, 14:41 (GMT-5). Mantenimientos anunciados excluidos: ninguno; los incidentes del periodo se incluyen en el cálculo.
+- Resultado: disponibilidad de 99,515 % dentro de 8:00 a 20:00 y de 99,552 % dentro de 8:00 a 21:00 (99,070 % en 24 horas). El horario de atención no está fijado en el ERS: se usó el horario habitual de las clínicas indicado por el equipo.
+- `CP-RNF09-01` cambia de `Bloqueado` a `Cumple` (resultado esperado: al menos 95 %).
+- Evidencia: cálculo y captura del monitor conservados por el equipo fuera de este repositorio (`docs/evidencias/disponibilidad_2026-12-01/RNF-09_calculo.md` de la carpeta de trabajo del equipo).
+- Límites: el monitor mide que el endpoint responda, no que todas las funciones operen; una comprobación cada 5 minutos no ve caídas más cortas; el sistema aún no tiene clínicas reales, por lo que el porcentaje describe el entorno desplegado y no la experiencia de usuarios reales; es un solo mes de observación. El cálculo se repite cada mes.
+
+Los estados globales quedan en 52 `Cumple`, 34 `No cumple`, 0 `Pendiente` y 5 `Bloqueado`.
+
+## Respaldo y recuperación: evidencia del periodo (2026-12-01)
+
+- Caso: `CP-RNF11-01` (RNF-11). Precondición que lo bloqueaba: acceso autorizado a los respaldos. Ya existe el flujo programado de respaldos en GitHub Actions y un simulacro manual completo documentado en el Plan de Desastre (SV-PRD-001, versión 1.3, sección 9).
+- Respaldo diario: 62 ejecuciones exitosas entre el 10 de noviembre y el 1 de diciembre de 2026, con al menos una por día.
+- Pérdida máxima de datos: el intervalo máximo observado entre dos ejecuciones exitosas fue de 16 horas, dentro del límite de 24 horas. Antes del 10 de noviembre hubo ejecuciones fallidas (20 de octubre a 9 de noviembre) con intervalos mayores; quedan fuera de la ventana de observación y se declaran.
+- Restauración: en diez ejecuciones exitosas (27 de noviembre a 1 de diciembre) la restauración del respaldo en una base aislada, con comparación contra el manifiesto, tardó de 14 a 22 s. En el simulacro manual del 8 de noviembre se reconstruyó el sistema en un proyecto nuevo de Supabase y un servicio nuevo de Render y se probó el inicio de sesión de un usuario real; tardó unos 55 minutos desde el fin de la descarga hasta tener el servidor en servicio, dentro del límite de 4 horas.
+- `CP-RNF11-01` cambia de `Bloqueado` a `Cumple` (resultado esperado: pérdida máxima de 24 horas y restauración en un máximo de cuatro horas).
+- Evidencia: cálculo, tiempos y extracto del registro conservados por el equipo fuera de este repositorio (`docs/evidencias/respaldo_2026-12-01/RNF-11_evidencia.md` de la carpeta de trabajo del equipo) y Plan de Desastre.
+- Límites: el simulacro manual fue de una sola vez y guiado paso a paso, y no cronometró la descarga; el intervalo se calculó con la hora de creación de cada ejecución; la restauración automática se hace en un PostgreSQL aislado y no sobre producción. Se recomienda repetir el simulacro sin ayuda y llenar la tabla de la sección 9.3 del plan.
+
+Los estados globales quedan en 53 `Cumple`, 34 `No cumple`, 0 `Pendiente` y 4 `Bloqueado`.
