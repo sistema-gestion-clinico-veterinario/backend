@@ -143,8 +143,8 @@ Este documento registra hallazgos obtenidos por inspección del ERS y del códig
 
 - RNF-05 requiere participantes reales e inducción.
 - RNF-07 requiere versiones concretas de tres navegadores.
-- RNF-09 requiere observación de disponibilidad dentro del periodo definido.
-- RNF-11 requiere acceso al respaldo y un ejercicio de restauración.
+- RNF-09 requiere observación de disponibilidad dentro del periodo definido. Actualización 2026-12-01: ya existe un registro mensual de monitoreo; `CP-RNF09-01` pasó a `Cumple` (ver `REPORTE_EJECUCION.md`).
+- RNF-11 requiere acceso al respaldo y un ejercicio de restauración. Actualización 2026-12-01: hay respaldos programados, restauración medida y un simulacro manual documentado; `CP-RNF11-01` pasó a `Cumple` (ver `REPORTE_EJECUCION.md`).
 - RNF-12 requiere comprobantes de costos.
 - RNF-13 requiere el equipo real de la veterinaria.
 - Acción: mantener Pendiente o Bloqueado hasta que exista la precondición y no generar evidencia simulada.
