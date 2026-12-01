@@ -3,6 +3,8 @@ package veterinaria.vargasvet.service;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import veterinaria.vargasvet.domain.entity.Ventana;
+import veterinaria.vargasvet.domain.enums.MenuPresentation;
+import veterinaria.vargasvet.dto.request.VentanaRequest;
 import veterinaria.vargasvet.repository.VentanaRepository;
 
 import java.util.Optional;
@@ -36,6 +38,10 @@ class VentanaServiceAuditoriaTest {
         return ventana;
     }
 
+    private VentanaRequest datos(String nombre, int orden, boolean activa) {
+        return new VentanaRequest("CLINICA", nombre, null, orden, activa, null, null);
+    }
+
     private void devolverLoGuardado() {
         when(repositorio.save(any(Ventana.class))).thenAnswer(i -> i.getArgument(0));
     }
@@ -44,7 +50,7 @@ class VentanaServiceAuditoriaTest {
     void registrarUnModuloDejaConstancia() {
         devolverLoGuardado();
 
-        servicio.crear(ventana("Clínica", 4, true));
+        servicio.crear(datos("Clínica", 4, true));
 
         verify(auditoria).log(eq("REGISTRAR_MODULO"), eq(MODULO), contains("CLINICA \"Clínica\""));
     }
@@ -54,7 +60,7 @@ class VentanaServiceAuditoriaTest {
         devolverLoGuardado();
         when(repositorio.findById(5)).thenReturn(Optional.of(ventana("Clínica", 4, true)));
 
-        servicio.actualizar(5, ventana("Atención clínica", 9, true));
+        servicio.actualizar(5, datos("Atención clínica", 9, true));
 
         ArgumentCaptor<String> detalle = ArgumentCaptor.forClass(String.class);
         verify(auditoria).log(eq("MODIFICAR_MODULO"), eq(MODULO), detalle.capture());
@@ -68,7 +74,7 @@ class VentanaServiceAuditoriaTest {
         devolverLoGuardado();
         when(repositorio.findById(5)).thenReturn(Optional.of(ventana("Clínica", 4, true)));
 
-        servicio.actualizar(5, ventana("Clínica", 4, true));
+        servicio.actualizar(5, datos("Clínica", 4, true));
 
         verify(auditoria, never()).log(anyString(), anyString(), anyString());
     }
@@ -82,5 +88,21 @@ class VentanaServiceAuditoriaTest {
         servicio.eliminar(5);
 
         verify(auditoria, times(1)).log(eq("RETIRAR_MODULO"), eq(MODULO), contains("CLINICA"));
+    }
+
+    @Test
+    void registrarUnModuloGuardaUnaVentanaNuevaConLosValoresPorDefectoDeLosCamposOmitidos() {
+        devolverLoGuardado();
+
+        servicio.crear(new VentanaRequest(" clinica general ", "Clínica", " Atencion ", null, null, null, null));
+
+        ArgumentCaptor<Ventana> guardada = ArgumentCaptor.forClass(Ventana.class);
+        verify(repositorio).save(guardada.capture());
+        assertThat(guardada.getValue().getId()).isNull();
+        assertThat(guardada.getValue().getCodigo()).isEqualTo("CLINICA_GENERAL");
+        assertThat(guardada.getValue().getGrupo()).isEqualTo("Atencion");
+        assertThat(guardada.getValue().getOrden()).isZero();
+        assertThat(guardada.getValue().isActivo()).isTrue();
+        assertThat(guardada.getValue().getPresentacionDefault()).isEqualTo(MenuPresentation.GROUPED);
     }
 }

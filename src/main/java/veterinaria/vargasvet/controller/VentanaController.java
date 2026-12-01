@@ -7,8 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 
-import veterinaria.vargasvet.domain.entity.Ventana;
 import veterinaria.vargasvet.dto.ApiResponse;
+import veterinaria.vargasvet.dto.request.VentanaRequest;
 import veterinaria.vargasvet.dto.response.VentanaResponse;
 import veterinaria.vargasvet.service.VentanaService;
 
@@ -35,7 +35,7 @@ public class VentanaController {
 
     @PostMapping
     @PreAuthorize("@accesoValidator.hasPurpose('PLATFORM_ADMIN') and @accesoValidator.can('VISTA_VENTANAS', 'ESCRIBIR')")
-    public ResponseEntity<ApiResponse<VentanaResponse>> crear(@Valid @RequestBody Ventana ventana) {
+    public ResponseEntity<ApiResponse<VentanaResponse>> crear(@Valid @RequestBody VentanaRequest ventana) {
         VentanaResponse creada = ventanaService.crear(ventana);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "Ventana creada exitosamente", creada));
@@ -43,7 +43,7 @@ public class VentanaController {
 
     @PutMapping("/{id}")
     @PreAuthorize("@accesoValidator.hasPurpose('PLATFORM_ADMIN') and @accesoValidator.can('VISTA_VENTANAS', 'MODIFICAR')")
-    public ResponseEntity<ApiResponse<VentanaResponse>> actualizar(@PathVariable Integer id, @Valid @RequestBody Ventana ventana) {
+    public ResponseEntity<ApiResponse<VentanaResponse>> actualizar(@PathVariable Integer id, @Valid @RequestBody VentanaRequest ventana) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Ventana actualizada", ventanaService.actualizar(id, ventana)));
     }
 
