@@ -36,7 +36,8 @@ import java.util.Set;
 public class IaClinicaController {
 
     private static final Set<String> CAMPOS_PERMITIDOS =
-            Set.of("motivo_consulta", "especie", "edad", "nombre_paciente", "sexo", "peso");
+            Set.of("motivo_consulta", "especie", "edad", "nombre_paciente", "sexo", "peso",
+                    "contexto_archivos");
 
     private final AutorizacionIaService autorizacionIaService;
     private final DiagnosticoIAClient diagnosticoIAClient;
