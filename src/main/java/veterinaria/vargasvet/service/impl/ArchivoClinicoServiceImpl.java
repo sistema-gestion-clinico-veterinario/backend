@@ -30,6 +30,7 @@ import org.springframework.security.access.AccessDeniedException;
 public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
 
     private static final long MAX_TAMANIO_BYTES = 20L * 1024 * 1024;
+    private static final String MIME_PNG = "image/png";
 
     private static final Set<String> EXTENSIONES_RADIOGRAFIA = Set.of(".dcm", ".jpg", ".jpeg", ".png");
     private static final Set<String> EXTENSIONES_LABORATORIO = Set.of(".jpg", ".jpeg", ".png", ".pdf");
@@ -39,14 +40,14 @@ public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
     private static final Set<String> EXTENSIONES_OTRO        = Set.of(".dcm", ".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc");
 
     private static final Set<String> MIMES_RADIOGRAFIA = Set.of(
-            "application/dicom", "application/octet-stream", "image/jpeg", "image/png");
+            "application/dicom", "application/octet-stream", "image/jpeg", MIME_PNG);
     private static final Set<String> MIMES_LABORATORIO = Set.of(
-            "image/jpeg", "image/png", "application/pdf");
+            "image/jpeg", MIME_PNG, "application/pdf");
     private static final Set<String> MIMES_DOCUMENTO = Set.of(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/msword",
             "application/octet-stream");
-    private static final Set<String> MIMES_IMAGEN = Set.of("image/jpeg", "image/png");
+    private static final Set<String> MIMES_IMAGEN = Set.of("image/jpeg", MIME_PNG);
     private static final Pattern HAS_LETTER_OR_NUMBER = Pattern.compile(".*[\\p{L}\\p{N}].*");
     private static final Pattern HAS_LETTER = Pattern.compile(".*\\p{L}.*");
     private static final Pattern UNSAFE_TEXT = Pattern.compile(".*[{}\\[\\]<>*|\\\\^~`=@].*");
