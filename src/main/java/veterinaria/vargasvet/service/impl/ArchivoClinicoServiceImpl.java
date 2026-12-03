@@ -31,7 +31,7 @@ public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
 
     private static final long MAX_TAMANIO_BYTES = 20L * 1024 * 1024;
 
-    private static final Set<String> EXTENSIONES_RADIOGRAFIA = Set.of(".dcm", ".jpg", ".jpeg");
+    private static final Set<String> EXTENSIONES_RADIOGRAFIA = Set.of(".dcm", ".jpg", ".jpeg", ".png");
     private static final Set<String> EXTENSIONES_LABORATORIO = Set.of(".jpg", ".jpeg", ".png", ".pdf");
     private static final Set<String> EXTENSIONES_DOCUMENTO   = Set.of(".docx", ".doc");
     private static final Set<String> EXTENSIONES_IMAGEN      = Set.of(".jpg", ".jpeg", ".png");
@@ -39,7 +39,7 @@ public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
     private static final Set<String> EXTENSIONES_OTRO        = Set.of(".dcm", ".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc");
 
     private static final Set<String> MIMES_RADIOGRAFIA = Set.of(
-            "application/dicom", "application/octet-stream", "image/jpeg");
+            "application/dicom", "application/octet-stream", "image/jpeg", "image/png");
     private static final Set<String> MIMES_LABORATORIO = Set.of(
             "image/jpeg", "image/png", "application/pdf");
     private static final Set<String> MIMES_DOCUMENTO = Set.of(
@@ -144,7 +144,7 @@ public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
         if (tipo == TipoArchivo.RADIOGRAFIA) {
             if (!EXTENSIONES_RADIOGRAFIA.contains(extension)) {
                 throw new IllegalArgumentException(
-                        "Extensión no permitida para radiografías. Use: .dcm, .jpg, .jpeg");
+                        "Extensión no permitida para radiografías. Use: .dcm, .jpg, .jpeg, .png");
             }
             if (mimeType != null && !extension.equals(".dcm") && !MIMES_RADIOGRAFIA.contains(mimeType)) {
                 throw new IllegalArgumentException("Tipo de archivo no válido para radiografías");
