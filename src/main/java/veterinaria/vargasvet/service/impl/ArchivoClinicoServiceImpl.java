@@ -30,23 +30,30 @@ import org.springframework.security.access.AccessDeniedException;
 public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
 
     private static final long MAX_TAMANIO_BYTES = 20L * 1024 * 1024;
+    private static final String EXT_DCM = ".dcm";
+    private static final String EXT_JPG = ".jpg";
+    private static final String EXT_JPEG = ".jpeg";
+    private static final String EXT_PNG = ".png";
+    private static final String EXT_PDF = ".pdf";
+    private static final String MIME_JPEG = "image/jpeg";
+    private static final String MIME_PNG = "image/png";
 
-    private static final Set<String> EXTENSIONES_RADIOGRAFIA = Set.of(".dcm", ".jpg", ".jpeg");
-    private static final Set<String> EXTENSIONES_LABORATORIO = Set.of(".jpg", ".jpeg", ".png", ".pdf");
+    private static final Set<String> EXTENSIONES_RADIOGRAFIA = Set.of(EXT_DCM, EXT_JPG, EXT_JPEG, EXT_PNG);
+    private static final Set<String> EXTENSIONES_LABORATORIO = Set.of(EXT_JPG, EXT_JPEG, EXT_PNG, EXT_PDF);
     private static final Set<String> EXTENSIONES_DOCUMENTO   = Set.of(".docx", ".doc");
-    private static final Set<String> EXTENSIONES_IMAGEN      = Set.of(".jpg", ".jpeg", ".png");
-    private static final Set<String> EXTENSIONES_ECOGRAFIA   = Set.of(".jpg", ".jpeg", ".png", ".pdf");
-    private static final Set<String> EXTENSIONES_OTRO        = Set.of(".dcm", ".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc");
+    private static final Set<String> EXTENSIONES_IMAGEN      = Set.of(EXT_JPG, EXT_JPEG, EXT_PNG);
+    private static final Set<String> EXTENSIONES_ECOGRAFIA   = Set.of(EXT_JPG, EXT_JPEG, EXT_PNG, EXT_PDF);
+    private static final Set<String> EXTENSIONES_OTRO        = Set.of(EXT_DCM, EXT_PDF, EXT_JPG, EXT_JPEG, EXT_PNG, ".docx", ".doc");
 
     private static final Set<String> MIMES_RADIOGRAFIA = Set.of(
-            "application/dicom", "application/octet-stream", "image/jpeg");
+            "application/dicom", "application/octet-stream", MIME_JPEG, MIME_PNG);
     private static final Set<String> MIMES_LABORATORIO = Set.of(
-            "image/jpeg", "image/png", "application/pdf");
+            MIME_JPEG, MIME_PNG, "application/pdf");
     private static final Set<String> MIMES_DOCUMENTO = Set.of(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/msword",
             "application/octet-stream");
-    private static final Set<String> MIMES_IMAGEN = Set.of("image/jpeg", "image/png");
+    private static final Set<String> MIMES_IMAGEN = Set.of(MIME_JPEG, MIME_PNG);
     private static final Pattern HAS_LETTER_OR_NUMBER = Pattern.compile(".*[\\p{L}\\p{N}].*");
     private static final Pattern HAS_LETTER = Pattern.compile(".*\\p{L}.*");
     private static final Pattern UNSAFE_TEXT = Pattern.compile(".*[{}\\[\\]<>*|\\\\^~`=@].*");
@@ -99,7 +106,7 @@ public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
             throw new RuntimeException("Error al leer el archivo", e);
         }
 
-        if (extension.equals(".dcm")) {
+        if (extension.equals(EXT_DCM)) {
             validarCabeceraDicom(fileBytes);
         }
 
@@ -144,9 +151,9 @@ public class ArchivoClinicoServiceImpl implements ArchivoClinicoService {
         if (tipo == TipoArchivo.RADIOGRAFIA) {
             if (!EXTENSIONES_RADIOGRAFIA.contains(extension)) {
                 throw new IllegalArgumentException(
-                        "Extensión no permitida para radiografías. Use: .dcm, .jpg, .jpeg");
+                        "Extensión no permitida para radiografías. Use: .dcm, .jpg, .jpeg, .png");
             }
-            if (mimeType != null && !extension.equals(".dcm") && !MIMES_RADIOGRAFIA.contains(mimeType)) {
+            if (mimeType != null && !extension.equals(EXT_DCM) && !MIMES_RADIOGRAFIA.contains(mimeType)) {
                 throw new IllegalArgumentException("Tipo de archivo no válido para radiografías");
             }
         } else if (tipo == TipoArchivo.LABORATORIO) {
