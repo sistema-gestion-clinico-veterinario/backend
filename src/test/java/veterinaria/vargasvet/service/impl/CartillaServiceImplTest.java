@@ -181,6 +181,62 @@ class CartillaServiceImplTest {
     }
 
     @Test
+    @DisplayName("[BUG] La aplicación preventiva completa la cita iniciada sin crear otra")
+    void aplicacionPreventivaCompletaLaCitaOriginal() {
+        Cita citaProgramada = new Cita();
+        citaProgramada.setId(81L);
+        citaProgramada.setNumeroCita("CIT-PREVENTIVA");
+        citaProgramada.setMascota(mascota);
+        citaProgramada.setEmpleado(veterinario);
+        citaProgramada.setServicio(servicio);
+        citaProgramada.setEstado(EstadoCita.EN_PROCESO);
+        citaProgramada.setTotalServicio(new BigDecimal("90.00"));
+        pendiente.setEstado(EstadoControlPreventivo.SUSPENDIDO_POR_CITA);
+        pendiente.setCitaSuspende(citaProgramada);
+
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+        when(empleadoRepository.findActiveByUserId(11)).thenReturn(Optional.of(veterinario));
+        when(citaRepository.findByIdForUpdate(81L)).thenReturn(Optional.of(citaProgramada));
+        when(tipoVacunaRepository.findById(50L)).thenReturn(Optional.of(vacuna));
+        when(historiaClinicaRepository.findByMascotaId(20L)).thenReturn(Optional.of(historia));
+        when(controlRepository.findById(70L)).thenReturn(Optional.of(pendiente));
+        when(controlRepository.existsByMascotaIdAndTipoVacunaIdAndFechaRecomendadaAndEstadoIn(
+                eq(20L), eq(50L), any(), any())).thenReturn(false);
+        when(controlRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(citaRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(vacunaRepository.save(any())).thenAnswer(inv -> {
+            RegistroVacuna registro = inv.getArgument(0);
+            registro.setId(91L);
+            return registro;
+        });
+
+        CartillaAplicacionRequest request = new CartillaAplicacionRequest();
+        request.setMascotaId(20L);
+        request.setCitaId(81L);
+        request.setControlPreventivoId(70L);
+        request.setServicioId(40L);
+        request.setTipoVacunaId(50L);
+        request.setFechaAplicacion(AppClock.today());
+        request.setIntervaloCantidad(12);
+        request.setIntervaloUnidad(IntervaloUnidad.MESES);
+
+        CartillaAplicacionResponse response;
+        try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::isSuperAdmin).thenReturn(true);
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(11);
+            security.when(SecurityUtils::getCurrentUserEmail).thenReturn("vet@example.com");
+            response = service.registrarVacunacion(request);
+        }
+
+        assertThat(citaProgramada.getEstado()).isEqualTo(EstadoCita.COMPLETADA);
+        assertThat(response.getCitaId()).isEqualTo(81L);
+        assertThat(response.getTotal()).isEqualByComparingTo("90.00");
+        verify(citaRepository, times(1)).save(citaProgramada);
+        verify(serviciosRepository, never()).findById(anyLong());
+        verify(citaRepository, never()).existsOverlappingCitaVeterinarioOtraMascota(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
     @DisplayName("[BUG] Rechaza registrar sin servicioId cuando hay mas de un servicio activo del mismo tipo")
     void rechazaServicioAmbiguoSinIdExplicito() {
         ServiciosVeterinarios otroServicio = new ServiciosVeterinarios();

@@ -199,6 +199,28 @@ class UsuarioServiceImplActivationTest {
     }
 
     @Test
+    void enlaceLigadoAUnaClinicaSoloConfiguraLaCredencialDeEsaClinica() {
+        Usuario compartido = conTokenVigente(pendiente(10, "ana@example.test"));
+        var credencialVargas = credencialPendiente(compartido, 7);
+        var credencialOtra = credencialPendiente(compartido, 9);
+        when(usuarioRepository.findByVerificationTokenForUpdate(anyString())).thenReturn(Optional.of(compartido));
+        when(companyMembershipService.hasOnlyInactiveMemberships(10)).thenReturn(false);
+        when(companyMembershipService.hasActiveMembership(10, 7)).thenReturn(true);
+        when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7))
+                .thenReturn(Optional.of(credencialVargas));
+        when(passwordEncoder.encode(anyString())).thenReturn("hash-nuevo-vargas");
+
+        service.setupAccount("7.token-aleatorio", "Contrasena-Segura-123", null, null, null);
+
+        assertThat(credencialVargas.isPasswordChanged()).isTrue();
+        assertThat(credencialVargas.getPassword()).isEqualTo("hash-nuevo-vargas");
+        assertThat(credencialOtra.isPasswordChanged()).isFalse();
+        assertThat(credencialOtra.getPassword()).isEqualTo("hash-temporal");
+        verify(credencialRepository).save(org.mockito.ArgumentMatchers.same(credencialVargas));
+        verify(credencialRepository, never()).save(org.mockito.ArgumentMatchers.same(credencialOtra));
+    }
+
+    @Test
     void setupAccountNoConvierteLaActivacionEnReconocimientoDelAviso() {
         Usuario pendiente = conTokenVigente(pendiente(10, "ana@example.test"));
         when(usuarioRepository.findByVerificationTokenForUpdate(anyString())).thenReturn(Optional.of(pendiente));

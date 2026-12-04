@@ -370,6 +370,26 @@ public class ClinicalTemplateService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<String> missingRequiredLabels(Consulta consultation) {
+        ClinicalTemplate template = consultation.getClinicalTemplate();
+        if (template == null) return List.of();
+        Map<Long, ConsultationFieldAnswer> savedAnswers = answerRepository
+                .findAllByConsultationId(consultation.getId()).stream()
+                .collect(Collectors.toMap(answer -> answer.getTemplateField().getId(), answer -> answer));
+        return template.getSections().stream()
+                .flatMap(section -> section.getFields().stream())
+                .filter(ClinicalTemplateField::isRequired)
+                .filter(field -> !isCoreField(field))
+                .filter(field -> {
+                    ConsultationFieldAnswer answer = savedAnswers.get(field.getId());
+                    String value = answer == null ? null : readTypedValue(answer);
+                    return value == null || value.isBlank();
+                })
+                .map(ClinicalTemplateField::getVisibleLabel)
+                .toList();
+    }
+
     private void writeTypedValue(ConsultationFieldAnswer answer, ClinicalConcept concept, String raw) {
         if (raw == null || raw.isBlank()) return;
         String value = raw.trim();

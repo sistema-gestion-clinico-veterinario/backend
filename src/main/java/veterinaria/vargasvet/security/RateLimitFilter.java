@@ -10,6 +10,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
@@ -91,9 +94,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         String ip = clientIpResolver.resolve(request);
-        String user = request.getUserPrincipal() != null
-                ? request.getUserPrincipal().getName()
-                : null;
+        String user = identificarUsuario(request);
 
         boolean allowed;
         Duration retryAfter = Duration.ofMinutes(1);
@@ -135,6 +136,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    private String identificarUsuario(HttpServletRequest request) {
+        if (request.getUserPrincipal() != null) {
+            return request.getUserPrincipal().getName();
+        }
+        Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
+        if (autenticacion == null || !autenticacion.isAuthenticated() || autenticacion instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        if (autenticacion.getPrincipal() instanceof UsuarioPrincipal principal && principal.getId() != null) {
+            return principal.getId() + "@" + principal.getCompanyId();
+        }
+        return autenticacion.getName();
     }
 
     private boolean matchesAnySuffix(String requestPath, Set<String> endpoints) {

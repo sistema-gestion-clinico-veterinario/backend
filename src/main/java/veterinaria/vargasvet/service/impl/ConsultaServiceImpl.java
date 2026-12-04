@@ -9,8 +9,10 @@ import veterinaria.vargasvet.domain.entity.HistoriaClinica;
 import veterinaria.vargasvet.domain.enums.EstadoCita;
 import veterinaria.vargasvet.domain.enums.EstadoConsulta;
 import veterinaria.vargasvet.dto.request.CerrarConsultaRequest;
+import veterinaria.vargasvet.dto.request.CierreAdministrativoConsultaRequest;
 import veterinaria.vargasvet.dto.request.ConsultaRequest;
 import veterinaria.vargasvet.dto.response.ConsultaResponse;
+import veterinaria.vargasvet.dto.response.ConsultaCierreRevisionResponse;
 import veterinaria.vargasvet.exception.ResourceNotFoundException;
 import veterinaria.vargasvet.mapper.ConsultaMapper;
 import veterinaria.vargasvet.repository.CitaRepository;
@@ -22,6 +24,8 @@ import veterinaria.vargasvet.security.AccesoValidator;
 import veterinaria.vargasvet.service.ConsultaService;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -196,6 +200,79 @@ public class ConsultaServiceImpl implements ConsultaService {
                 EstadoConsulta.ABIERTA.name(), EstadoConsulta.CERRADA.name());
 
         return toResponseWithClinicalData(savedConsulta);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ConsultaCierreRevisionResponse revisarCierre(Long id) {
+        exigirAdministrador();
+        Consulta consulta = consultaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Consulta no encontrada con ID: " + id));
+        exigirMismaEmpresa(consulta, "No tienes permiso para revisar esta consulta");
+        List<String> pendientes = obtenerPendientesCierre(consulta);
+        return ConsultaCierreRevisionResponse.builder()
+                .completa(pendientes.isEmpty())
+                .pendientes(pendientes)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ConsultaResponse cerrarConsultaAdministrativamente(Long id, CierreAdministrativoConsultaRequest request) {
+        exigirAdministrador();
+        Consulta consulta = consultaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Consulta no encontrada con ID: " + id));
+        exigirMismaEmpresa(consulta, "No tienes permiso para cerrar esta consulta");
+        if (!consulta.getVersion().equals(request.getVersion())) {
+            throw new IllegalArgumentException("La consulta cambió mientras revisabas. Actualiza la vista y vuelve a intentar.");
+        }
+        if (consulta.getEstado() == EstadoConsulta.CERRADA) {
+            throw new IllegalArgumentException("La consulta ya se encuentra cerrada");
+        }
+
+        List<String> pendientes = obtenerPendientesCierre(consulta);
+        consulta.setEstado(EstadoConsulta.CERRADA);
+        consulta.setFechaCierre(veterinaria.vargasvet.util.AppClock.now());
+        consulta.setCerradoPor(SecurityUtils.getCurrentUserEmail());
+        Cita cita = consulta.getCita();
+        if (cita != null) {
+            cita.setEstado(EstadoCita.COMPLETADA);
+            citaRepository.save(cita);
+            liberarControlesNoAplicados(cita);
+        }
+        Consulta saved = consultaRepository.saveAndFlush(consulta);
+        String detallePendientes = pendientes.isEmpty() ? "sin pendientes detectados" : String.join(", ", pendientes);
+        registrarAuditoriaConsulta(saved, "CERRAR_CONSULTA_ADMINISTRATIVAMENTE",
+                "Cierre excepcional por " + consulta.getCerradoPor() + ". Pendientes: " + detallePendientes,
+                EstadoConsulta.ABIERTA.name(), EstadoConsulta.CERRADA.name());
+        return toResponseWithClinicalData(saved);
+    }
+
+    private void exigirAdministrador() {
+        if (!SecurityUtils.isAdmin() && !SecurityUtils.isSuperAdmin()) {
+            throw new IllegalArgumentException("Solo un administrador puede realizar el cierre excepcional de una consulta");
+        }
+    }
+
+    private List<String> obtenerPendientesCierre(Consulta consulta) {
+        List<String> pendientes = new ArrayList<>();
+        if (consulta.getMotivoConsulta() == null || consulta.getMotivoConsulta().isBlank()) pendientes.add("Motivo de consulta no registrado");
+        if (consulta.getTipoConsulta() == null) pendientes.add("Tipo de consulta no registrado");
+        if (consulta.getPesoEnConsulta() == null) pendientes.add("Peso del paciente no registrado");
+        if (consulta.getAnamnesis() == null || consulta.getAnamnesis().isBlank()) pendientes.add("Anamnesis no registrada");
+        if (consulta.getVacunacionAplicada() == null) pendientes.add("No se indicó si se aplicó vacunación");
+        if (consulta.getDesparasitacionAplicada() == null) pendientes.add("No se indicó si se aplicó desparasitación");
+        if (clinicalTemplateService != null) {
+            clinicalTemplateService.missingRequiredLabels(consulta).stream()
+                    .map(label -> "Campo clínico obligatorio sin completar: " + label)
+                    .forEach(pendientes::add);
+        }
+        if (consulta.getCita() != null && controlPreventivoRepository != null) {
+            controlPreventivoRepository.findByCitaSuspendeId(consulta.getCita().getId()).stream()
+                    .filter(control -> control.getEstado() == veterinaria.vargasvet.domain.enums.EstadoControlPreventivo.SUSPENDIDO_POR_CITA)
+                    .forEach(control -> pendientes.add("Aplicación preventiva pendiente: " + control.getNombreControl()));
+        }
+        return pendientes;
     }
 
     @Override

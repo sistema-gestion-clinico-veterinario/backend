@@ -129,7 +129,14 @@ public class CartillaServiceImpl implements CartillaService {
         petOwnershipService.assertOperable(mascota);
 
         Empleado empleado = resolverEmpleado(mascota);
-        ServiciosVeterinarios servicio = resolverServicioPreventivo(request.getServicioId(), tipo, mascota);
+        Cita citaProgramada = resolverCitaPreventiva(request.getCitaId(), mascota, empleado, tipo);
+        ServiciosVeterinarios servicio = citaProgramada != null
+                ? citaProgramada.getServicio()
+                : resolverServicioPreventivo(request.getServicioId(), tipo, mascota);
+        if (citaProgramada != null && request.getServicioId() != null
+                && !request.getServicioId().equals(servicio.getId())) {
+            throw new IllegalArgumentException("El servicio seleccionado no corresponde a la cita iniciada");
+        }
 
         TipoVacuna tipoVacuna = null;
         TipoDesparasitante tipoDesparasitante = null;
@@ -150,9 +157,9 @@ public class CartillaServiceImpl implements CartillaService {
         validarFechas(mascota, aplicacion, proxima);
         validarSinDuplicado(mascota, tipo, tipoVacuna, tipoDesparasitante, aplicacion);
 
-        BigDecimal total = tipo == TipoControlPreventivo.VACUNACION
+        BigDecimal totalCatalogo = tipo == TipoControlPreventivo.VACUNACION
                 ? tipoVacuna.getPrecio() : tipoDesparasitante.getPrecio();
-        if (total == null) {
+        if (totalCatalogo == null) {
             throw new IllegalArgumentException("El precio del "
                     + (tipo == TipoControlPreventivo.VACUNACION ? "tipo de vacuna" : "desparasitante")
                     + " no está configurado. Edite el catálogo y asigne un precio.");
@@ -172,8 +179,17 @@ public class CartillaServiceImpl implements CartillaService {
         ControlPreventivo controlAplicado = completarControl(request.getControlPreventivoId(), mascota,
                 tipo, tipoVacuna);
 
-        Cita cobro = crearCitaCobro(mascota, empleado, servicio, tipo.name(), total, aplicacion);
+        Cita cobro = citaProgramada != null
+                ? citaProgramada
+                : crearCitaCobro(mascota, empleado, servicio, tipo.name(), totalCatalogo, aplicacion);
+        if (citaProgramada != null) {
+            cobro.setEstado(EstadoCita.COMPLETADA);
+            if (cobro.getNotas() == null || cobro.getNotas().isBlank()) {
+                cobro.setNotas("Aplicación registrada desde la cartilla preventiva");
+            }
+        }
         cobro = citaRepository.save(cobro);
+        BigDecimal total = cobro.getTotalServicio() != null ? cobro.getTotalServicio() : totalCatalogo;
         notificarCaja(cobro, mascota, tipo, total);
 
         if (tipo == TipoControlPreventivo.VACUNACION) {
@@ -252,6 +268,29 @@ public class CartillaServiceImpl implements CartillaService {
         cita.setTotalServicio(total);
         cita.setMontoPagado(BigDecimal.ZERO);
         cita.setEsEmergencia(false);
+        return cita;
+    }
+
+    private Cita resolverCitaPreventiva(Long citaId, Mascota mascota, Empleado empleado,
+                                        TipoControlPreventivo tipo) {
+        if (citaId == null) return null;
+        Cita cita = citaRepository.findByIdForUpdate(citaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cita preventiva no encontrada"));
+        validarCompany(cita.getMascota());
+        if (!cita.getMascota().getId().equals(mascota.getId())) {
+            throw new IllegalArgumentException("La cita no corresponde a la mascota seleccionada");
+        }
+        if (cita.getEmpleado() == null || !cita.getEmpleado().getId().equals(empleado.getId())) {
+            throw new IllegalArgumentException("La cita está asignada a otro profesional");
+        }
+        if (cita.getEstado() != EstadoCita.EN_PROCESO) {
+            throw new IllegalArgumentException("La cita preventiva debe estar en proceso para registrar la aplicación");
+        }
+        TipoControlServicio esperado = tipo == TipoControlPreventivo.VACUNACION
+                ? TipoControlServicio.VACUNACION : TipoControlServicio.DESPARASITACION;
+        if (cita.getServicio() == null || cita.getServicio().getTipoControlPreventivo() != esperado) {
+            throw new IllegalArgumentException("La cita no corresponde al tipo de aplicación seleccionado");
+        }
         return cita;
     }
 

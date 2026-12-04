@@ -176,16 +176,16 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                 .orElseThrow(() -> new ResourceNotFoundException("Token de verificacion invalido o expirado"));
         assertVerificationTokenUsable(usuario);
 
-        if (usuario.isEmailVerified() || anyCredencialPasswordChanged(usuario.getId())) {
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
+                resolveActivationCredential(usuario.getId(), token)
+                .orElseThrow(() -> new ResourceNotFoundException("Token de verificacion invalido o expirado"));
+
+        if (credencial.isPasswordChanged() || credencial.isActivatedWithGoogle()) {
             usuario.setVerificationToken(null);
             usuario.setVerificationTokenExpiresAt(null);
             usuarioRepository.save(usuario);
             throw new IllegalArgumentException("La cuenta ya fue activada. Usa recuperacion de contrasena si necesitas cambiarla.");
         }
-
-        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial = resolveSingleCredencial(usuario.getId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "No se pudo determinar la credencial a configurar para este usuario"));
 
         passwordPolicyService.validate(password, usuario.getEmail(), usuario.getNombre(), usuario.getApellido());
         if (passwordEncoder.matches(password, credencial.getPassword())) {
@@ -221,7 +221,11 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                 .orElseThrow(() -> new ResourceNotFoundException("Token de verificacion invalido o expirado"));
         assertVerificationTokenUsable(usuario);
 
-        if (usuario.isEmailVerified() || anyCredencialPasswordChanged(usuario.getId())) {
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
+                resolveActivationCredential(usuario.getId(), token)
+                .orElseThrow(() -> new ResourceNotFoundException("Token de verificacion invalido o expirado"));
+
+        if (credencial.isPasswordChanged() || credencial.isActivatedWithGoogle()) {
             usuario.setVerificationToken(null);
             usuario.setVerificationTokenExpiresAt(null);
             usuarioRepository.save(usuario);
@@ -235,10 +239,6 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         if (!normalizedGoogleEmail.equalsIgnoreCase(usuario.getEmail())) {
             throw new veterinaria.vargasvet.exception.GoogleEmailMismatchException();
         }
-
-        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial = resolveSingleCredencial(usuario.getId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "No se pudo determinar la credencial a configurar para este usuario"));
 
         if (assignedRoleNames(usuario, credencial.getCompany()).isEmpty()) {
             throw new DisabledException(NO_ASSIGNED_ROLE_MESSAGE);
@@ -301,10 +301,12 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             return;
         }
 
-        if (usuario.isEmailVerified() || anyCredencialPasswordChanged(usuario.getId()) || usuario.isActivo()) {
-            usuario.setVerificationToken(null);
-            usuario.setVerificationTokenExpiresAt(null);
-            usuarioRepository.save(usuario);
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial = company == null
+                ? credencialRepository.findByUsuarioIdAndCompanyIsNull(usuario.getId()).orElse(null)
+                : credencialRepository.findByUsuarioIdAndCompanyId(usuario.getId(), company.getId()).orElse(null);
+        if ((credencial != null && (credencial.isPasswordChanged() || credencial.isActivatedWithGoogle()))
+                || (credencial == null && (usuario.isEmailVerified()
+                    || anyCredencialPasswordChanged(usuario.getId()) || usuario.isActivo()))) {
             return;
         }
 
@@ -323,7 +325,15 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                 .orElseThrow(() -> new ResourceNotFoundException("El enlace no es válido"));
         String normalizedSlug = slug == null || slug.isBlank() ? null : slug.trim().toLowerCase(Locale.ROOT);
         Company company;
-        if (normalizedSlug != null) {
+        java.util.Optional<Integer> tokenCompanyId = SecurityTokenUtils.companyIdFrom(token);
+        if (tokenCompanyId.isPresent()) {
+            company = companyRepository.findById(tokenCompanyId.get()).orElse(null);
+            if (company == null
+                    || (normalizedSlug != null && !normalizedSlug.equalsIgnoreCase(company.getSlug()))
+                    || !companyMembershipService.hasActiveMembership(usuario.getId(), company.getId())) {
+                throw new ResourceNotFoundException("El enlace no es válido");
+            }
+        } else if (normalizedSlug != null) {
             company = companyRepository.findBySlug(normalizedSlug).orElse(null);
             if (company == null || !companyMembershipService.hasActiveMembership(usuario.getId(), company.getId())) {
                 throw new ResourceNotFoundException("El enlace no es válido");
@@ -340,7 +350,12 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                         : AuthenticationAttemptKey.forCompany(company.getId(), usuario.getEmail()),
                 recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
 
-        if (usuario.isEmailVerified() || anyCredencialPasswordChanged(usuario.getId()) || usuario.isActivo()) {
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial = company == null
+                ? credencialRepository.findByUsuarioIdAndCompanyIsNull(usuario.getId()).orElse(null)
+                : credencialRepository.findByUsuarioIdAndCompanyId(usuario.getId(), company.getId()).orElse(null);
+        if ((credencial != null && (credencial.isPasswordChanged() || credencial.isActivatedWithGoogle()))
+                || (credencial == null && (usuario.isEmailVerified()
+                    || anyCredencialPasswordChanged(usuario.getId()) || usuario.isActivo()))) {
             throw new IllegalArgumentException("La cuenta ya fue activada. Inicia sesion o recupera tu contrasena.");
         }
 
@@ -349,7 +364,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     }
 
     private void reissueVerificationToken(Usuario usuario, Company company) {
-        String newToken = SecurityTokenUtils.generate();
+        String newToken = SecurityTokenUtils.generateForCompany(company == null ? null : company.getId());
         usuario.setVerificationToken(SecurityTokenUtils.hash(newToken));
         usuario.setVerificationTokenExpiresAt(veterinaria.vargasvet.util.AppClock.now().plusHours(verificationTokenValidityHours));
         usuarioRepository.save(usuario);
@@ -1586,6 +1601,21 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         List<veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial> todas =
                 credencialRepository.findAllByUsuarioId(usuarioId);
         return todas.size() == 1 ? Optional.of(todas.get(0)) : Optional.empty();
+    }
+
+    /** Los enlaces nuevos incluyen el id de la clínica dentro del valor aleatorio que se
+     * guarda como hash. Así una invitación de una clínica nunca configura la credencial
+     * de otra. Los enlaces antiguos solo se aceptan si existe una única credencial. */
+    private Optional<veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial> resolveActivationCredential(
+            Integer usuarioId, String rawToken) {
+        java.util.Optional<Integer> companyId = SecurityTokenUtils.companyIdFrom(rawToken);
+        if (companyId.isPresent()) {
+            if (!companyMembershipService.hasActiveMembership(usuarioId, companyId.get())) {
+                return Optional.empty();
+            }
+            return credencialRepository.findByUsuarioIdAndCompanyId(usuarioId, companyId.get());
+        }
+        return resolveSingleCredencial(usuarioId);
     }
 
     private boolean anyCredencialPasswordChanged(Integer usuarioId) {
