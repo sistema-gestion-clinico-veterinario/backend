@@ -218,6 +218,20 @@ public class PagoServiceImpl implements PagoService {
         return ids.map(id -> aListadoDelHistorial(pagos.get(id)));
     }
 
+    @Override
+    @Transactional
+    public java.util.List<PagoListResponse> ultimosDelHistorial(int cantidad, Integer companyId) {
+        Integer resolvedCompanyId = resolverCompanyId(companyId);
+        java.util.List<Long> ids = purchaseRepository.ultimosIdsDelHistorial(
+                resolvedCompanyId, TipoPurchase.SERVICIO_CITA, PageRequest.of(0, cantidad));
+        if (ids.isEmpty()) {
+            return java.util.List.of();
+        }
+        Map<Long, PurchaseRepository.PagoDelHistorial> pagos = purchaseRepository.listadoDelHistorial(ids).stream()
+                .collect(Collectors.toMap(PurchaseRepository.PagoDelHistorial::getId, Function.identity()));
+        return ids.stream().map(id -> aListadoDelHistorial(pagos.get(id))).toList();
+    }
+
     private PagoListResponse aListadoDelHistorial(PurchaseRepository.PagoDelHistorial p) {
         PagoListResponse r = new PagoListResponse();
         r.setId(p.getId());
@@ -450,10 +464,10 @@ public class PagoServiceImpl implements PagoService {
 
     private String asegurarNumeroCita(Cita cita) {
         if (cita.getNumeroCita() == null || cita.getNumeroCita().isBlank()) {
-            String fecha = cita.getFechaHoraInicio() != null
-                    ? cita.getFechaHoraInicio().toLocalDate().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
-                    : java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
-            cita.setNumeroCita("CIT-" + fecha + "-" + java.util.UUID.randomUUID().toString().substring(0, 6).toUpperCase());
+            java.time.LocalDate fecha = cita.getFechaHoraInicio() != null
+                    ? cita.getFechaHoraInicio().toLocalDate()
+                    : java.time.LocalDate.now();
+            cita.setNumeroCita(veterinaria.vargasvet.util.NumeroDeCita.generar(fecha));
             citaRepository.save(cita);
         }
         return cita.getNumeroCita();

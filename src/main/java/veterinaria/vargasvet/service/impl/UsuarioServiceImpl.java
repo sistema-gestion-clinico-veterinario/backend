@@ -84,6 +84,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     private final veterinaria.vargasvet.service.AccountClosureGuard accountClosureGuard;
     private final veterinaria.vargasvet.service.ConsentimientoDatosService consentimientoDatosService;
     private final veterinaria.vargasvet.service.SessionActivityService sessionActivityService;
+    private final org.springframework.transaction.support.TransactionOperations transacciones;
 
     private volatile String hashSenuelo;
 
@@ -145,7 +146,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         return branding;
     }
 
-    private void sendVerificationEmail(Usuario usuario, String verificationToken, Company company) {
+    private CorreoPendiente correoDeVerificacion(Usuario usuario, String verificationToken, Company company) {
         try {
             Map<String, Object> model = new HashMap<>(resolveCompanyBranding(usuario, company));
             model.put("nombre", usuario.getEmail());
@@ -163,9 +164,10 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                     model
             );
 
-            emailService.sendEmailWithRetry(mail, "email/welcome-template");
+            return new CorreoPendiente(mail, "email/welcome-template");
         } catch (Exception e) {
-            System.err.println("[WARNING] No se pudo enviar el correo de verificación a " + usuario.getEmail() + ": " + e.getMessage());
+            System.err.println("[WARNING] No se pudo preparar el correo de verificación a " + usuario.getEmail() + ": " + e.getMessage());
+            return null;
         }
     }
 
@@ -263,65 +265,108 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     }
 
     @Override
-    @Transactional
     public void resendVerificationToken(String email, String slug) {
-        email = normalizeSecurityIdentifier(email);
+        String correo = normalizeSecurityIdentifier(email);
 
         // El correo ya no es unico en toda la plataforma: la empresa la fija el slug del
         // enlace (igual que forgotPassword) y solo cuenta quien tiene una relacion ACTIVA
         // con ella. Asi un correo repetido entre empresas no rompe el reenvio, y quien fue
         // dado de baja antes de activar su cuenta no recibe un enlace nuevo.
         String normalizedSlug = slug == null || slug.isBlank() ? null : slug.trim().toLowerCase(Locale.ROOT);
+        IdentificacionDeCuenta identificacion =
+                transacciones.execute(status -> identificarParaReenvio(correo, normalizedSlug));
+        if (identificacion.claveDeLimite() != null) {
+            sharedRateLimitService.enforce("verification-account", identificacion.claveDeLimite(),
+                    recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
+        }
+
+        // Respuesta uniforme: no revelar si la cuenta existe o ya fue activada.
+        if (identificacion.usuarioId() == null) {
+            passwordEncoder.matches(java.util.UUID.randomUUID().toString(), hashSenuelo());
+            return;
+        }
+
+        CorreoPendiente pendiente = transacciones.execute(status ->
+                reemitirVerificacion(identificacion.usuarioId(), identificacion.companyId()));
+        despacharCorreo(pendiente);
+    }
+
+    private record IdentificacionDeCuenta(String claveDeLimite, Integer usuarioId, Integer companyId) {
+    }
+
+    private record CorreoPendiente(Mail mail, String plantilla) {
+    }
+
+    private record ReenvioDeVerificacion(String correoEnmascarado, CorreoPendiente correo) {
+    }
+
+    private IdentificacionDeCuenta identificarParaReenvio(String correo, String normalizedSlug) {
         Company company = null;
         Usuario usuario = null;
+        String claveDeLimite = null;
         if (normalizedSlug != null) {
             company = companyRepository.findBySlug(normalizedSlug).orElse(null);
             if (company != null) {
-                sharedRateLimitService.enforce("verification-account",
-                        AuthenticationAttemptKey.forCompany(company.getId(), email),
-                        recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
+                claveDeLimite = AuthenticationAttemptKey.forCompany(company.getId(), correo);
                 final Integer companyId = company.getId();
-                usuario = usuarioRepository.findAllByEmailIgnoreCase(email).stream()
+                usuario = usuarioRepository.findAllByEmailIgnoreCase(correo).stream()
                         .filter(u -> companyMembershipService.hasActiveMembership(u.getId(), companyId))
                         .findFirst()
                         .orElse(null);
             }
         } else {
-            sharedRateLimitService.enforce("verification-account",
-                    AuthenticationAttemptKey.forPlatform(email),
-                    recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
-            usuario = usuarioRepository.findByEmailAndCompanyIsNull(email)
+            claveDeLimite = AuthenticationAttemptKey.forPlatform(correo);
+            usuario = usuarioRepository.findByEmailAndCompanyIsNull(correo)
                     .filter(u -> !companyMembershipService.hasOnlyInactiveMemberships(u.getId()))
                     .orElse(null);
         }
+        return new IdentificacionDeCuenta(claveDeLimite, usuario == null ? null : usuario.getId(),
+                company == null ? null : company.getId());
+    }
 
-        // Respuesta uniforme: no revelar si la cuenta existe o ya fue activada.
+    private CorreoPendiente reemitirVerificacion(Integer usuarioId, Integer companyId) {
+        Usuario usuario = usuarioRepository.findById(usuarioId).orElse(null);
         if (usuario == null) {
-            passwordEncoder.matches(java.util.UUID.randomUUID().toString(), hashSenuelo());
-            return;
+            return null;
         }
 
+        Company company = companyId == null ? null : companyRepository.findById(companyId).orElse(null);
         veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial = company == null
                 ? credencialRepository.findByUsuarioIdAndCompanyIsNull(usuario.getId()).orElse(null)
                 : credencialRepository.findByUsuarioIdAndCompanyId(usuario.getId(), company.getId()).orElse(null);
         if ((credencial != null && (credencial.isPasswordChanged() || credencial.isActivatedWithGoogle()))
                 || (credencial == null && (usuario.isEmailVerified()
                     || anyCredencialPasswordChanged(usuario.getId()) || usuario.isActivo()))) {
-            return;
+            usuario.setVerificationToken(null);
+            usuario.setVerificationTokenExpiresAt(null);
+            usuarioRepository.save(usuario);
+            return null;
         }
 
-        reissueVerificationToken(usuario, company);
+        return reemitirTokenDeVerificacion(usuario, company);
     }
 
     @Override
-    @Transactional
     public String resendVerificationByToken(String token, String slug) {
         if (token == null || token.isBlank()) {
             throw new ResourceNotFoundException("El enlace no es válido");
         }
+        String tokenHash = SecurityTokenUtils.hash(token);
+        IdentificacionDeCuenta identificacion =
+                transacciones.execute(status -> identificarReenvioPorToken(token, tokenHash, slug));
+        sharedRateLimitService.enforce("verification-account", identificacion.claveDeLimite(),
+                recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
+
+        ReenvioDeVerificacion reenvio = transacciones.execute(status ->
+                reemitirVerificacionPorToken(tokenHash, identificacion.companyId()));
+        despacharCorreo(reenvio.correo());
+        return reenvio.correoEnmascarado();
+    }
+
+    private IdentificacionDeCuenta identificarReenvioPorToken(String token, String tokenHash, String slug) {
         // El enlace (vencido o no) prueba que la persona recibió la invitación, así que no
         // hace falta que vuelva a escribir su correo: se reenvía a la dirección guardada.
-        Usuario usuario = usuarioRepository.findByVerificationTokenForUpdate(SecurityTokenUtils.hash(token))
+        Usuario usuario = usuarioRepository.findByVerificationTokenForUpdate(tokenHash)
                 .orElseThrow(() -> new ResourceNotFoundException("El enlace no es válido"));
         String normalizedSlug = slug == null || slug.isBlank() ? null : slug.trim().toLowerCase(Locale.ROOT);
         Company company;
@@ -344,12 +389,17 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                 throw new ResourceNotFoundException("El enlace no es válido");
             }
         }
-        sharedRateLimitService.enforce("verification-account",
-                company == null
-                        ? AuthenticationAttemptKey.forPlatform(usuario.getEmail())
-                        : AuthenticationAttemptKey.forCompany(company.getId(), usuario.getEmail()),
-                recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
+        String claveDeLimite = company == null
+                ? AuthenticationAttemptKey.forPlatform(usuario.getEmail())
+                : AuthenticationAttemptKey.forCompany(company.getId(), usuario.getEmail());
+        return new IdentificacionDeCuenta(claveDeLimite, usuario.getId(), company == null ? null : company.getId());
+    }
 
+    private ReenvioDeVerificacion reemitirVerificacionPorToken(String tokenHash, Integer companyId) {
+        Usuario usuario = usuarioRepository.findByVerificationTokenForUpdate(tokenHash)
+                .orElseThrow(() -> new ResourceNotFoundException("El enlace no es válido"));
+
+        Company company = companyId == null ? null : companyRepository.findById(companyId).orElse(null);
         veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial = company == null
                 ? credencialRepository.findByUsuarioIdAndCompanyIsNull(usuario.getId()).orElse(null)
                 : credencialRepository.findByUsuarioIdAndCompanyId(usuario.getId(), company.getId()).orElse(null);
@@ -359,17 +409,28 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             throw new IllegalArgumentException("La cuenta ya fue activada. Inicia sesion o recupera tu contrasena.");
         }
 
-        reissueVerificationToken(usuario, company);
-        return maskEmail(usuario.getEmail());
+        CorreoPendiente correo = reemitirTokenDeVerificacion(usuario, company);
+        return new ReenvioDeVerificacion(maskEmail(usuario.getEmail()), correo);
     }
 
-    private void reissueVerificationToken(Usuario usuario, Company company) {
+    private CorreoPendiente reemitirTokenDeVerificacion(Usuario usuario, Company company) {
         String newToken = SecurityTokenUtils.generateForCompany(company == null ? null : company.getId());
         usuario.setVerificationToken(SecurityTokenUtils.hash(newToken));
         usuario.setVerificationTokenExpiresAt(veterinaria.vargasvet.util.AppClock.now().plusHours(verificationTokenValidityHours));
         usuarioRepository.save(usuario);
 
-        sendVerificationEmail(usuario, newToken, company);
+        return correoDeVerificacion(usuario, newToken, company);
+    }
+
+    private void despacharCorreo(CorreoPendiente correo) {
+        if (correo == null) {
+            return;
+        }
+        try {
+            emailService.sendEmailWithRetry(correo.mail(), correo.plantilla());
+        } catch (Exception e) {
+            System.err.println("[WARNING] No se pudo despachar el correo de " + correo.plantilla() + ": " + e.getMessage());
+        }
     }
 
     private String maskEmail(String email) {
@@ -384,7 +445,6 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     }
 
     @Override
-    @Transactional
     public AuthResponse login(LoginDTO loginDTO) {
         String username = normalizeSecurityIdentifier(loginDTO.getUsername());
         loginDTO.setUsername(username);
@@ -400,26 +460,17 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             authenticationAuditService.recordInvalidCredentials(null, username, attemptKey);
             throw new BadCredentialsException("Credenciales inválidas");
         }
-        Company company = companyRepository.findBySlug(slug).orElse(null);
+
+        IdentificacionLogin identificacion = transacciones.execute(status -> identificarParaLogin(username, slug));
+        Company company = identificacion.company();
         if (company == null) {
             String attemptKey = AuthenticationAttemptKey.forUnresolvedCompany(slug, username);
             enforceLoginAttempt(attemptKey);
             authenticationAuditService.recordInvalidCredentials(null, username, attemptKey);
             throw new BadCredentialsException("Credenciales inválidas");
         }
-        // Acepta tanto el username como el correo de contacto en el mismo campo (mas
-        // rapido para la persona). Ninguno de los dos es unico en TODA la plataforma
-        // (puede repetirse entre empresas sin relacion), asi que se desambigua
-        // quedandose con el candidato que tenga membresia activa en ESTA empresa - la
-        // misma verificacion que antes, solo que ahora tambien filtra duplicados de
-        // otras empresas en vez de asumir un unico candidato global.
-        Usuario usuario = usuarioRepository.findAllByUsernameIgnoreCase(username).stream()
-                .filter(u -> companyMembershipService.hasActiveMembership(u.getId(), company.getId()))
-                .findFirst()
-                .or(() -> usuarioRepository.findAllByEmailIgnoreCase(username).stream()
-                        .filter(u -> companyMembershipService.hasActiveMembership(u.getId(), company.getId()))
-                        .findFirst())
-                .orElse(null);
+
+        Usuario usuario = identificacion.usuario();
         String attemptKey = usuario == null
                 ? AuthenticationAttemptKey.forCompany(company.getId(), username)
                 : AuthenticationAttemptKey.forCompanyAccount(company.getId(), usuario.getId());
@@ -435,21 +486,78 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             throw new BadCredentialsException("Credenciales inválidas");
         }
 
-        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
-                resolveCredencial(usuario.getId(), company.getId()).orElse(null);
-        if (credencial == null || !passwordEncoder.matches(loginDTO.getPassword(), credencial.getPassword())) {
+        String hashAlmacenado = identificacion.hashCredencial();
+        if (hashAlmacenado == null || !passwordEncoder.matches(loginDTO.getPassword(), hashAlmacenado)) {
             authenticationAuditService.recordInvalidCredentials(usuario, username, attemptKey);
             throw new BadCredentialsException("Credenciales inválidas");
         }
 
-        if (passwordEncoder.upgradeEncoding(credencial.getPassword())) {
-            credencial.setPassword(passwordEncoder.encode(loginDTO.getPassword()));
+        String hashActualizado = passwordEncoder.upgradeEncoding(hashAlmacenado)
+                ? passwordEncoder.encode(loginDTO.getPassword())
+                : null;
+        accountLockoutService.registerSuccessfulLogin(attemptKey);
+
+        return enTransaccionAuditandoRechazos(() ->
+                completarLogin(usuario.getId(), company.getId(), hashAlmacenado, hashActualizado, username, false));
+    }
+
+    private record IdentificacionLogin(Company company, Usuario usuario, String hashCredencial) {
+    }
+
+    private IdentificacionLogin identificarParaLogin(String username, String slug) {
+        Company company = companyRepository.findBySlug(slug).orElse(null);
+        if (company == null) {
+            return new IdentificacionLogin(null, null, null);
+        }
+        // Acepta tanto el username como el correo de contacto en el mismo campo (mas
+        // rapido para la persona). Ninguno de los dos es unico en TODA la plataforma
+        // (puede repetirse entre empresas sin relacion), asi que se desambigua
+        // quedandose con el candidato que tenga membresia activa en ESTA empresa - la
+        // misma verificacion que antes, solo que ahora tambien filtra duplicados de
+        // otras empresas en vez de asumir un unico candidato global.
+        Usuario usuario = usuarioRepository.findAllByUsernameIgnoreCase(username).stream()
+                .filter(u -> companyMembershipService.hasActiveMembership(u.getId(), company.getId()))
+                .findFirst()
+                .or(() -> usuarioRepository.findAllByEmailIgnoreCase(username).stream()
+                        .filter(u -> companyMembershipService.hasActiveMembership(u.getId(), company.getId()))
+                        .findFirst())
+                .orElse(null);
+        if (usuario == null) {
+            return new IdentificacionLogin(company, null, null);
+        }
+        org.hibernate.Hibernate.initialize(usuario.getCompany());
+        String hash = resolveCredencial(usuario.getId(), company.getId())
+                .map(veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial::getPassword)
+                .orElse(null);
+        return new IdentificacionLogin(company, usuario, hash);
+    }
+
+    private AuthResponse completarLogin(Integer usuarioId, Integer companyId, String hashVerificado,
+            String hashActualizado, String username, boolean viaGoogle) {
+        Usuario usuario = usuarioRepository.findById(usuarioId).orElseThrow(
+                () -> new BadCredentialsException("Credenciales inválidas"));
+        Company company = companyRepository.findById(companyId).orElseThrow(
+                () -> new BadCredentialsException("Credenciales inválidas"));
+        if (!companyMembershipService.hasActiveMembership(usuarioId, companyId)) {
+            throw rechazarAcceso(true, usuario, username, "acceso a la clínica revocado durante el inicio de sesión",
+                    viaGoogle
+                            ? new veterinaria.vargasvet.exception.GoogleClinicAccessException()
+                            : new BadCredentialsException("Credenciales inválidas"));
+        }
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
+                resolveCredencial(usuarioId, companyId).orElseThrow(
+                        () -> new BadCredentialsException("Credenciales inválidas"));
+        if (hashVerificado != null && !hashVerificado.equals(credencial.getPassword())) {
+            throw new BadCredentialsException("Credenciales inválidas");
+        }
+
+        if (hashActualizado != null) {
+            credencial.setPassword(hashActualizado);
         }
         credencial.setUltimoAcceso(veterinaria.vargasvet.util.AppClock.now());
         credencialRepository.save(credencial);
-        accountLockoutService.registerSuccessfulLogin(attemptKey);
 
-        return buildLoginResponse(usuario, company, credencial, username, false);
+        return buildLoginResponse(usuario, company, credencial, username, viaGoogle, true);
     }
 
     /** Login vía "Continuar con Google". Google ya verificó que la persona controla ese
@@ -459,7 +567,6 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
      * empresa resuelta, se rechaza igual que un login con contraseña incorrecta (mismo
      * mensaje genérico, para no revelar si el correo existe). */
     @Override
-    @Transactional
     public AuthResponse loginWithGoogle(String email, String slug) {
         String normalizedEmail = normalizeSecurityIdentifier(email);
         String normalizedSlug = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT);
@@ -468,64 +575,148 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             throw new BadCredentialsException("Credenciales inválidas");
         }
 
+        IdentificacionGoogle identificacion =
+                transacciones.execute(status -> identificarParaGoogle(normalizedEmail, normalizedSlug));
+        if (identificacion.acceso() == AccesoGoogle.SIN_CUENTA) {
+            enforceLoginAttempt(AuthenticationAttemptKey.forUnresolvedCompany(normalizedSlug, normalizedEmail));
+            authenticationAuditService.recordLoginFailure(null, normalizedEmail, "correo de Google sin cuenta");
+            throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+        }
+        if (identificacion.acceso() == AccesoGoogle.EMPRESA_INEXISTENTE) {
+            enforceLoginAttempt(AuthenticationAttemptKey.forUnresolvedCompany(normalizedSlug, normalizedEmail));
+            authenticationAuditService.recordLoginFailure(null, normalizedEmail, "empresa de Google inexistente");
+            throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+        }
+
+        Company company = identificacion.company();
+        Usuario usuario = identificacion.usuario();
+        String attemptKey = usuario == null
+                ? AuthenticationAttemptKey.forCompany(company.getId(), normalizedEmail)
+                : AuthenticationAttemptKey.forCompanyAccount(company.getId(), usuario.getId());
+        enforceLoginAttempt(attemptKey);
+        rechazarAccesoDeGoogle(identificacion, normalizedEmail, normalizedSlug);
+
+        accountLockoutService.registerSuccessfulLogin(attemptKey);
+
+        return enTransaccionAuditandoRechazos(() ->
+                completarLogin(usuario.getId(), company.getId(), null, null, normalizedEmail, true));
+    }
+
+    private enum AccesoGoogle {
+        SIN_CUENTA, EMPRESA_INEXISTENTE, SIN_MEMBRESIA, CERRADA, SUSPENDIDA, DADA_DE_BAJA, SIN_ACCESO, SIN_CREDENCIAL, PERMITIDO
+    }
+
+    private record IdentificacionGoogle(Company company, Usuario primerCandidato, Usuario usuario, AccesoGoogle acceso) {
+    }
+
+    private IdentificacionGoogle identificarParaGoogle(String normalizedEmail, String normalizedSlug) {
         // El correo puede existir en varias empresas. Google acredita el correo, pero el
         // slug decide qué cuenta concreta se está autenticando; jamás se toma la primera
         // coincidencia global porque revelaría o adoptaría la identidad de otra clínica.
         List<Usuario> emailCandidates = usuarioRepository.findAllByEmailIgnoreCase(normalizedEmail);
         if (emailCandidates.isEmpty()) {
-            enforceLoginAttempt(AuthenticationAttemptKey.forUnresolvedCompany(normalizedSlug, normalizedEmail));
-            authenticationAuditService.recordLoginFailure(null, normalizedEmail, "correo de Google sin cuenta");
-            throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+            return new IdentificacionGoogle(null, null, null, AccesoGoogle.SIN_CUENTA);
         }
         Company company = companyRepository.findBySlug(normalizedSlug).orElse(null);
         if (company == null) {
-            enforceLoginAttempt(AuthenticationAttemptKey.forUnresolvedCompany(normalizedSlug, normalizedEmail));
-            authenticationAuditService.recordLoginFailure(null, normalizedEmail, "empresa de Google inexistente");
-            throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+            return new IdentificacionGoogle(null, null, null, AccesoGoogle.EMPRESA_INEXISTENTE);
         }
+        Usuario primerCandidato = emailCandidates.get(0);
+        org.hibernate.Hibernate.initialize(primerCandidato.getCompany());
         Usuario usuario = emailCandidates.stream()
                 .filter(u -> companyMembershipService.hasAnyMembership(u.getId(), company.getId()))
                 .findFirst()
                 .orElse(null);
-        String attemptKey = usuario == null
-                ? AuthenticationAttemptKey.forCompany(company.getId(), normalizedEmail)
-                : AuthenticationAttemptKey.forCompanyAccount(company.getId(), usuario.getId());
-        enforceLoginAttempt(attemptKey);
         if (usuario == null) {
-            authenticationAuditService.recordLoginFailure(emailCandidates.get(0), normalizedEmail,
-                    "cuenta de Google sin acceso a la empresa");
-            throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+            return new IdentificacionGoogle(company, primerCandidato, null, AccesoGoogle.SIN_MEMBRESIA);
         }
+        org.hibernate.Hibernate.initialize(usuario.getCompany());
         if (!companyMembershipService.hasActiveMembership(usuario.getId(), company.getId())) {
+            AccesoGoogle acceso;
             if (accountClosureGuard.findReactivable(usuario.getId(), company.getId()).isPresent()) {
+                acceso = AccesoGoogle.CERRADA;
+            } else if (companyMembershipService.isSuspendedIn(usuario.getId(), company.getId())) {
+                acceso = AccesoGoogle.SUSPENDIDA;
+            } else if (companyMembershipService.isDeactivatedIn(usuario.getId(), company.getId())) {
+                acceso = AccesoGoogle.DADA_DE_BAJA;
+            } else {
+                acceso = AccesoGoogle.SIN_ACCESO;
+            }
+            return new IdentificacionGoogle(company, primerCandidato, usuario, acceso);
+        }
+        boolean conCredencial = resolveCredencial(usuario.getId(), company.getId()).isPresent();
+        return new IdentificacionGoogle(company, primerCandidato, usuario,
+                conCredencial ? AccesoGoogle.PERMITIDO : AccesoGoogle.SIN_CREDENCIAL);
+    }
+
+    private void rechazarAccesoDeGoogle(IdentificacionGoogle identificacion, String normalizedEmail, String normalizedSlug) {
+        Usuario usuario = identificacion.usuario();
+        switch (identificacion.acceso()) {
+            case SIN_MEMBRESIA -> {
+                authenticationAuditService.recordLoginFailure(identificacion.primerCandidato(), normalizedEmail,
+                        "cuenta de Google sin acceso a la empresa");
+                throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+            }
+            case CERRADA -> {
                 authenticationAuditService.recordLoginFailure(usuario, normalizedEmail, "cuenta cerrada por la persona (con Google)");
                 throw new veterinaria.vargasvet.exception.GoogleAccountClosedException(
-                        usuario.getId(), company.getId(), normalizedEmail, normalizedSlug);
+                        usuario.getId(), identificacion.company().getId(), normalizedEmail, normalizedSlug);
             }
-            if (companyMembershipService.isSuspendedIn(usuario.getId(), company.getId())) {
+            case SUSPENDIDA -> {
                 authenticationAuditService.recordLoginFailure(usuario, normalizedEmail, "cuenta suspendida (con Google)");
                 throw new veterinaria.vargasvet.exception.GoogleAccountSuspendedException();
             }
-            if (companyMembershipService.isDeactivatedIn(usuario.getId(), company.getId())) {
+            case DADA_DE_BAJA -> {
                 authenticationAuditService.recordLoginFailure(usuario, normalizedEmail, "cuenta dada de baja (con Google)");
                 throw new veterinaria.vargasvet.exception.GoogleAccountDeactivatedException();
             }
-            authenticationAuditService.recordLoginFailure(usuario, normalizedEmail, "cuenta de Google sin acceso a la empresa");
-            throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+            case SIN_ACCESO -> {
+                authenticationAuditService.recordLoginFailure(usuario, normalizedEmail, "cuenta de Google sin acceso a la empresa");
+                throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+            }
+            case SIN_CREDENCIAL -> {
+                authenticationAuditService.recordLoginFailure(usuario, normalizedEmail, "cuenta de Google sin credencial en la empresa");
+                throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+            }
+            default -> {
+            }
         }
+    }
 
-        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
-                resolveCredencial(usuario.getId(), company.getId()).orElse(null);
-        if (credencial == null) {
-            authenticationAuditService.recordLoginFailure(usuario, normalizedEmail, "cuenta de Google sin credencial en la empresa");
-            throw new veterinaria.vargasvet.exception.GoogleClinicAccessException();
+    private static final class RechazoDeAcceso extends RuntimeException {
+        private final transient Usuario usuario;
+        private final String identificador;
+        private final String motivo;
+        private final RuntimeException excepcion;
+
+        RechazoDeAcceso(Usuario usuario, String identificador, String motivo, RuntimeException excepcion) {
+            super(null, null, false, false);
+            this.usuario = usuario;
+            this.identificador = identificador;
+            this.motivo = motivo;
+            this.excepcion = excepcion;
         }
+    }
 
-        credencial.setUltimoAcceso(veterinaria.vargasvet.util.AppClock.now());
-        credencialRepository.save(credencial);
-        accountLockoutService.registerSuccessfulLogin(attemptKey);
+    private RuntimeException rechazarAcceso(boolean auditoriaDiferida, Usuario usuario, String identificador,
+            String motivo, RuntimeException excepcion) {
+        if (!auditoriaDiferida) {
+            authenticationAuditService.recordLoginFailure(usuario, identificador, motivo);
+            return excepcion;
+        }
+        if (usuario != null) {
+            org.hibernate.Hibernate.initialize(usuario.getCompany());
+        }
+        return new RechazoDeAcceso(usuario, identificador, motivo, excepcion);
+    }
 
-        return buildLoginResponse(usuario, company, credencial, normalizedEmail, true);
+    private <T> T enTransaccionAuditandoRechazos(java.util.function.Supplier<T> trabajo) {
+        try {
+            return transacciones.execute(status -> trabajo.get());
+        } catch (RechazoDeAcceso rechazo) {
+            authenticationAuditService.recordLoginFailure(rechazo.usuario, rechazo.identificador, rechazo.motivo);
+            throw rechazo.excepcion;
+        }
     }
 
     private void enforceLoginAttempt(String attemptKey) {
@@ -579,15 +770,21 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     private AuthResponse buildLoginResponse(Usuario usuario, Company company,
             veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial, String username,
             boolean viaGoogle) {
+        return buildLoginResponse(usuario, company, credencial, username, viaGoogle, false);
+    }
+
+    private AuthResponse buildLoginResponse(Usuario usuario, Company company,
+            veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial, String username,
+            boolean viaGoogle, boolean auditoriaDiferida) {
         String via = viaGoogle ? " (con Google)" : "";
         if (!usuario.isEmailVerified()) {
-            authenticationAuditService.recordLoginFailure(usuario, username, "cuenta no habilitada" + via);
-            throw new DisabledException("Tu cuenta aún no ha sido verificada. Por favor, revisa tu correo electrónico.");
+            throw rechazarAcceso(auditoriaDiferida, usuario, username, "cuenta no habilitada" + via,
+                    new DisabledException("Tu cuenta aún no ha sido verificada. Por favor, revisa tu correo electrónico."));
         }
 
         if (!usuario.isActivo()) {
-            authenticationAuditService.recordLoginFailure(usuario, username, "cuenta no habilitada" + via);
-            throw new DisabledException("La cuenta está suspendida");
+            throw rechazarAcceso(auditoriaDiferida, usuario, username, "cuenta no habilitada" + via,
+                    new DisabledException("La cuenta está suspendida"));
         }
 
         if (!company.isActivo()) {
@@ -599,8 +796,8 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         // verse ni activarse aqui.
         List<String> assignedRoles = assignedRoleNames(usuario, company);
         if (assignedRoles.isEmpty()) {
-            authenticationAuditService.recordLoginFailure(usuario, username, "sin rol asignado" + via);
-            throw new DisabledException(NO_ASSIGNED_ROLE_MESSAGE);
+            throw rechazarAcceso(auditoriaDiferida, usuario, username, "sin rol asignado" + via,
+                    new DisabledException(NO_ASSIGNED_ROLE_MESSAGE));
         }
 
         UsuarioPorRol activeAssignment = resolveActiveAssignment(usuario, null, null, company.getId());
@@ -671,14 +868,11 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     }
 
     @Override
-    @Transactional
     public AuthResponse adminLogin(veterinaria.vargasvet.dto.request.AdminLoginDTO adminLoginDTO) {
         String username = normalizeSecurityIdentifier(adminLoginDTO.getUsername());
 
-        // SuperAdmin siempre tiene company = null - el namespace de username "sin
-        // empresa" no se toca con el aislamiento entre empresas (esas cuentas nunca
-        // pertenecieron a una empresa en particular).
-        Usuario usuario = usuarioRepository.findByUsernameAndCompanyIsNull(username).orElse(null);
+        IdentificacionAdministrador identificacion = transacciones.execute(status -> identificarAdministrador(username));
+        Usuario usuario = identificacion.usuario();
         String attemptKey = usuario == null
                 ? AuthenticationAttemptKey.forPlatform(username)
                 : AuthenticationAttemptKey.forPlatformAccount(usuario.getId());
@@ -689,37 +883,78 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             throw new BadCredentialsException("Credenciales inválidas");
         }
 
-        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
-                resolveCredencial(usuario.getId(), null).orElse(null);
-        if (credencial == null || !passwordEncoder.matches(adminLoginDTO.getPassword(), credencial.getPassword())) {
+        String hashAlmacenado = identificacion.hashCredencial();
+        if (hashAlmacenado == null || !passwordEncoder.matches(adminLoginDTO.getPassword(), hashAlmacenado)) {
             authenticationAuditService.recordInvalidCredentials(usuario, username, attemptKey);
             throw new BadCredentialsException("Credenciales inválidas");
         }
 
-        boolean esSuperAdmin = usuario.getUsuariosPorRol().stream()
-                .anyMatch(upr -> upr.getRol().getPurpose() == RolePurpose.PLATFORM_ADMIN);
-        if (!esSuperAdmin) {
+        if (!identificacion.esSuperAdmin()) {
             // Mismo mensaje generico: no revelar que las credenciales eran correctas
             // pero la cuenta no es de SuperAdmin.
             authenticationAuditService.recordInvalidCredentials(usuario, username, attemptKey);
             throw new BadCredentialsException("Credenciales inválidas");
         }
 
-        if (passwordEncoder.upgradeEncoding(credencial.getPassword())) {
-            credencial.setPassword(passwordEncoder.encode(adminLoginDTO.getPassword()));
+        String hashActualizado = passwordEncoder.upgradeEncoding(hashAlmacenado)
+                ? passwordEncoder.encode(adminLoginDTO.getPassword())
+                : null;
+        accountLockoutService.registerSuccessfulLogin(attemptKey);
+
+        return enTransaccionAuditandoRechazos(() ->
+                completarAdminLogin(usuario.getId(), hashAlmacenado, hashActualizado, username));
+    }
+
+    private record IdentificacionAdministrador(Usuario usuario, String hashCredencial, boolean esSuperAdmin) {
+    }
+
+    private IdentificacionAdministrador identificarAdministrador(String username) {
+        // SuperAdmin siempre tiene company = null - el namespace de username "sin
+        // empresa" no se toca con el aislamiento entre empresas (esas cuentas nunca
+        // pertenecieron a una empresa en particular).
+        Usuario usuario = usuarioRepository.findByUsernameAndCompanyIsNull(username).orElse(null);
+        if (usuario == null) {
+            return new IdentificacionAdministrador(null, null, false);
+        }
+        String hash = resolveCredencial(usuario.getId(), null)
+                .map(veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial::getPassword)
+                .orElse(null);
+        boolean esSuperAdmin = usuario.getUsuariosPorRol().stream()
+                .anyMatch(upr -> upr.getRol().getPurpose() == RolePurpose.PLATFORM_ADMIN);
+        return new IdentificacionAdministrador(usuario, hash, esSuperAdmin);
+    }
+
+    private AuthResponse completarAdminLogin(Integer usuarioId, String hashVerificado, String hashActualizado,
+            String username) {
+        Usuario usuario = usuarioRepository.findById(usuarioId).orElseThrow(
+                () -> new BadCredentialsException("Credenciales inválidas"));
+        boolean sigueSiendoSuperAdmin = usuario.getUsuariosPorRol().stream()
+                .anyMatch(upr -> upr.getRol().getPurpose() == RolePurpose.PLATFORM_ADMIN);
+        if (!sigueSiendoSuperAdmin) {
+            throw rechazarAcceso(true, usuario, username, "rol de plataforma revocado durante el inicio de sesión",
+                    new BadCredentialsException("Credenciales inválidas"));
+        }
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
+                resolveCredencial(usuarioId, null).orElseThrow(
+                        () -> new BadCredentialsException("Credenciales inválidas"));
+        if (!hashVerificado.equals(credencial.getPassword())) {
+            throw new BadCredentialsException("Credenciales inválidas");
+        }
+
+        if (hashActualizado != null) {
+            credencial.setPassword(hashActualizado);
         }
         credencial.setUltimoAcceso(veterinaria.vargasvet.util.AppClock.now());
         credencialRepository.save(credencial);
-        accountLockoutService.registerSuccessfulLogin(attemptKey);
 
         if (!usuario.isEmailVerified()) {
-            authenticationAuditService.recordLoginFailure(usuario, username, "cuenta no habilitada");
-            throw new DisabledException("Tu cuenta aún no ha sido verificada. Por favor, revisa tu correo electrónico.");
+            throw rechazarAcceso(true, usuario, username, "cuenta no habilitada",
+                    new DisabledException("Tu cuenta aún no ha sido verificada. Por favor, revisa tu correo electrónico."));
         }
 
         if (!usuario.isActivo()) {
-            authenticationAuditService.recordLoginFailure(usuario, username, "cuenta no habilitada");
-            throw new DisabledException("La cuenta está suspendida");
+            throw rechazarAcceso(true, usuario, username, "cuenta no habilitada",
+                    new DisabledException("La cuenta está suspendida"));
         }
 
         List<String> assignedRoles = usuario.getUsuariosPorRol().stream()
@@ -727,8 +962,8 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                 .collect(Collectors.toList());
         UsuarioPorRol activeAssignment = resolveActiveAssignment(usuario, null, null, null);
         if (activeAssignment == null) {
-            authenticationAuditService.recordLoginFailure(usuario, username, "cuenta no habilitada");
-            throw new DisabledException("Tu rol activo se encuentra desactivado. Contacta al administrador.");
+            throw rechazarAcceso(true, usuario, username, "cuenta no habilitada",
+                    new DisabledException("Tu rol activo se encuentra desactivado. Contacta al administrador."));
         }
         String activeRole = activeAssignment.getRol().getName();
         List<String> activeRolesList = java.util.Collections.singletonList(activeRole);
@@ -1058,7 +1293,6 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     }
 
     @Override
-    @Transactional
     public void forgotPassword(veterinaria.vargasvet.dto.request.ForgotPasswordRequest request) {
         request.setEmail(normalizeSecurityIdentifier(request.getEmail()));
 
@@ -1068,65 +1302,77 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         // cual cuenta restablecer: se desambigua igual que el login, quedandose con el
         // candidato que tenga membresia activa en la empresa del slug.
         String slug = request.getSlug() == null ? null : request.getSlug().trim().toLowerCase(Locale.ROOT);
+        String correo = request.getEmail();
+        IdentificacionDeCuenta identificacion =
+                transacciones.execute(status -> identificarParaRecuperacion(correo, slug));
+        if (identificacion.claveDeLimite() != null) {
+            sharedRateLimitService.enforce("password-reset-account", identificacion.claveDeLimite(),
+                    recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
+        }
+
+        if (identificacion.usuarioId() == null) {
+            return;
+        }
+
+        CorreoPendiente pendiente = transacciones.execute(status ->
+                emitirRestablecimiento(identificacion.usuarioId(), identificacion.companyId()));
+        despacharCorreo(pendiente);
+    }
+
+    private IdentificacionDeCuenta identificarParaRecuperacion(String correo, String slug) {
         Company company = null;
         Usuario usuario;
+        String claveDeLimite;
         if (slug != null) {
             company = companyRepository.findBySlug(slug).orElse(null);
             if (company == null) {
-                return;
+                return new IdentificacionDeCuenta(null, null, null);
             }
-            sharedRateLimitService.enforce("password-reset-account",
-                    AuthenticationAttemptKey.forCompany(company.getId(), request.getEmail()),
-                    recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
+            claveDeLimite = AuthenticationAttemptKey.forCompany(company.getId(), correo);
             final Integer companyId = company.getId();
-            usuario = usuarioRepository.findAllByEmailIgnoreCase(request.getEmail()).stream()
+            usuario = usuarioRepository.findAllByEmailIgnoreCase(correo).stream()
                     .filter(u -> companyMembershipService.hasActiveMembership(u.getId(), companyId))
                     .findFirst()
                     .orElse(null);
         } else {
             // Sin slug (pantalla global/SuperAdmin): solo apunta a la credencial sin
             // empresa, unica por correo dentro de ese grupo (indice unico parcial).
-            sharedRateLimitService.enforce("password-reset-account",
-                    AuthenticationAttemptKey.forPlatform(request.getEmail()),
-                    recoveryPerAccountPerHour, java.time.Duration.ofHours(1));
-            usuario = usuarioRepository.findByEmailAndCompanyIsNull(request.getEmail()).orElse(null);
+            claveDeLimite = AuthenticationAttemptKey.forPlatform(correo);
+            usuario = usuarioRepository.findByEmailAndCompanyIsNull(correo).orElse(null);
         }
 
-        if (usuario == null || !usuario.isActivo() || !usuario.isEmailVerified()) {
-            return;
-        }
-
-        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
-                resolveCredencial(usuario.getId(), company != null ? company.getId() : null).orElse(null);
-        if (credencial == null) {
-            return;
-        }
-
-        issuePasswordResetToken(usuario, company, credencial, "SOLICITAR_RESTABLECER_PASSWORD",
-                "El usuario solicitó restablecer su contraseña");
+        Integer companyId = company != null ? company.getId() : null;
+        boolean elegible = usuario != null && usuario.isActivo() && usuario.isEmailVerified()
+                && resolveCredencial(usuario.getId(), companyId).isPresent();
+        return new IdentificacionDeCuenta(claveDeLimite, elegible ? usuario.getId() : null, companyId);
     }
 
-    private void issuePasswordResetToken(Usuario usuario, Company company,
-                                         veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial,
-                                         String action, String detail) {
-        String token = createPasswordResetToken(usuario, company);
+    private CorreoPendiente emitirRestablecimiento(Integer usuarioId, Integer companyId) {
+        Usuario usuario = usuarioRepository.findById(usuarioId).orElse(null);
+        if (usuario == null || !usuario.isActivo() || !usuario.isEmailVerified()) {
+            return null;
+        }
+        Company company = companyId == null ? null : companyRepository.findById(companyId).orElse(null);
 
+        String token = createPasswordResetToken(usuario, company);
+        CorreoPendiente correo = null;
         try {
-            sendPasswordResetEmail(usuario, company, token, false);
+            correo = correoDeRestablecimiento(usuario, company, token, false);
 
             auditLogService.log(
                 usuario.getEmail(),
                 "USER",
                 company != null ? company.getId() : null,
                 company != null ? company.getName() : companyName,
-                action,
+                "SOLICITAR_RESTABLECER_PASSWORD",
                 "Seguridad",
-                detail,
+                "El usuario solicitó restablecer su contraseña",
                 null
             );
         } catch (Exception e) {
-            System.err.println("[WARNING] No se pudo enviar el correo de recuperación a " + usuario.getEmail() + ": " + e.getMessage());
+            System.err.println("[WARNING] No se pudo preparar el correo de recuperación a " + usuario.getEmail() + ": " + e.getMessage());
         }
+        return correo;
     }
 
     private String createPasswordResetToken(Usuario usuario, Company company) {
@@ -1152,6 +1398,11 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     }
 
     private void sendPasswordResetEmail(Usuario usuario, Company company, String token, boolean initiatedByAdmin) {
+        CorreoPendiente correo = correoDeRestablecimiento(usuario, company, token, initiatedByAdmin);
+        emailService.sendEmailWithRetry(correo.mail(), correo.plantilla());
+    }
+
+    private CorreoPendiente correoDeRestablecimiento(Usuario usuario, Company company, String token, boolean initiatedByAdmin) {
         Map<String, Object> model = new HashMap<>(resolveCompanyBranding(usuario, company));
         model.put("usuario", resolveNombreCompleto(usuario));
         model.put("initiatedByAdmin", initiatedByAdmin);
@@ -1166,13 +1417,30 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                 "Restablecer Contraseña - " + model.get("companyName"),
                 model
         );
-        emailService.sendEmailWithRetry(mail, "email/forgot-password-template");
+        return new CorreoPendiente(mail, "email/forgot-password-template");
     }
 
     @Override
-    @Transactional
     public void resetPasswordWithToken(veterinaria.vargasvet.dto.request.ResetPasswordRequest request) {
-        PasswordResetToken resetToken = passwordResetTokenRepository.findByTokenForUpdate(hashToken(request.getToken()))
+        String tokenHash = hashToken(request.getToken());
+        SolicitudDeRestablecimiento solicitud =
+                transacciones.execute(status -> prepararRestablecimiento(tokenHash, request));
+
+        if (passwordEncoder.matches(request.getNewPassword(), solicitud.hashActual())) {
+            throw new IllegalArgumentException("La nueva contraseña debe ser diferente de la actual");
+        }
+        String hashNuevo = passwordEncoder.encode(request.getNewPassword());
+
+        String claveDeBloqueo = transacciones.execute(status -> aplicarRestablecimiento(tokenHash, solicitud, hashNuevo));
+        accountLockoutService.clearLockout(claveDeBloqueo);
+    }
+
+    private record SolicitudDeRestablecimiento(Long credencialId, String hashActual) {
+    }
+
+    private SolicitudDeRestablecimiento prepararRestablecimiento(String tokenHash,
+                                                                 veterinaria.vargasvet.dto.request.ResetPasswordRequest request) {
+        PasswordResetToken resetToken = passwordResetTokenRepository.findByTokenForUpdate(tokenHash)
                 .orElseThrow(() -> new ResourceNotFoundException("El token es inválido o no existe."));
 
         // 404 (no 400) para que la pantalla ofrezca pedir un enlace nuevo en vez de un error de formulario.
@@ -1188,21 +1456,31 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
 
         passwordPolicyService.validate(request.getNewPassword(), usuario.getEmail(),
                 usuario.getNombre(), usuario.getApellido());
-        if (passwordEncoder.matches(request.getNewPassword(), credencial.getPassword())) {
-            throw new IllegalArgumentException("La nueva contraseña debe ser diferente de la actual");
+        return new SolicitudDeRestablecimiento(credencial.getId(), credencial.getPassword());
+    }
+
+    private String aplicarRestablecimiento(String tokenHash, SolicitudDeRestablecimiento solicitud, String hashNuevo) {
+        PasswordResetToken resetToken = passwordResetTokenRepository.findByTokenForUpdate(tokenHash)
+                .orElseThrow(() -> new ResourceNotFoundException("El token es inválido o no existe."));
+        if (resetToken.getExpiryDate().isBefore(veterinaria.vargasvet.util.AppClock.now())) {
+            throw new ResourceNotFoundException("El token ha expirado. Por favor solicite uno nuevo.");
         }
-        credencial.setPassword(passwordEncoder.encode(request.getNewPassword()));
+
+        Usuario usuario = resetToken.getUsuario();
+        Company company = resetToken.getCompany();
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
+                resolveCredencial(usuario.getId(), company != null ? company.getId() : null)
+                        .orElseThrow(() -> new IllegalStateException("No se encontró la credencial a restablecer"));
+        if (!java.util.Objects.equals(credencial.getPassword(), solicitud.hashActual())) {
+            throw new ResourceNotFoundException("El token ya no es válido. Por favor solicite uno nuevo.");
+        }
+
+        credencial.setPassword(hashNuevo);
         credencial.setPasswordChanged(true);
         credencialRepository.save(credencial);
         sessionSecurityService.invalidateSessionsForCredential(credencial);
 
-        // Usuario y correo son alias de la misma credencial: ambos comparten un único
-        // bloqueo interno y la recuperación exitosa lo elimina.
         Integer credentialCompanyId = company != null ? company.getId() : null;
-        accountLockoutService.clearLockout(credentialCompanyId == null
-                ? AuthenticationAttemptKey.forPlatformAccount(usuario.getId())
-                : AuthenticationAttemptKey.forCompanyAccount(credentialCompanyId, usuario.getId()));
-
         passwordResetTokenRepository.delete(resetToken);
 
         auditLogService.log(
@@ -1215,9 +1493,14 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             "El usuario ha restablecido su contraseña exitosamente usando un token.",
             null
         );
+
+        // Usuario y correo son alias de la misma credencial: ambos comparten un único
+        // bloqueo interno y la recuperación exitosa lo elimina.
+        return credentialCompanyId == null
+                ? AuthenticationAttemptKey.forPlatformAccount(usuario.getId())
+                : AuthenticationAttemptKey.forCompanyAccount(credentialCompanyId, usuario.getId());
     }
 
-    @Override
     @Transactional(readOnly = true)
     public boolean validateResetToken(String token) {
         if (token == null || token.isBlank()) {

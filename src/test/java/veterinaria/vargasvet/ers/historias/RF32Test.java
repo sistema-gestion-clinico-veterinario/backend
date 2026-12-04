@@ -95,6 +95,34 @@ class RF32Test {
     }
 
     @Test
+    @DisplayName("[CP-RF32-01] Permite adjuntar una radiografía PNG y conserva su tipo MIME")
+    void adjuntaRadiografiaPng() {
+        Consulta consulta = consultaAbierta(10L);
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "torax-lateral.png", "image/png", new byte[]{(byte) 0x89, 'P', 'N', 'G'});
+
+        when(consultaRepository.findById(10L)).thenReturn(Optional.of(consulta));
+        when(storageService.storeBytes(any(byte[].class), any(), any(), any()))
+                .thenReturn("clinical/torax-lateral.png");
+        when(archivoRepository.save(any(ArchivoClinico.class))).thenAnswer(invocation -> {
+            ArchivoClinico archivo = invocation.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(archivo, "onCreate");
+            archivo.setId(100L);
+            return archivo;
+        });
+
+        var response = service.subirArchivo(
+                10L, file, TipoArchivo.RADIOGRAFIA, "Proyección lateral de tórax", LocalDate.now());
+
+        assertThat(response.getNombre()).isEqualTo("torax-lateral.png");
+        assertThat(response.getTipoMime()).isEqualTo("image/png");
+        verify(storageService).storeBytes(any(byte[].class),
+                org.mockito.ArgumentMatchers.eq(".png"),
+                org.mockito.ArgumentMatchers.eq("image/png"),
+                org.mockito.ArgumentMatchers.eq("torax-lateral.png"));
+    }
+
+    @Test
     @DisplayName("[CP-RF32-01][RVA-034] Rechaza la carga sin la fecha propia del examen o documento")
     void rechazaArchivoSinFechaDocumento() {
         when(consultaRepository.findById(10L)).thenReturn(Optional.of(consultaAbierta(10L)));

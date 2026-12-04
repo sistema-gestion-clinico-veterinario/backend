@@ -142,7 +142,7 @@ class PlanificadorDeRecordatoriosPreventivosTest {
         assertThat(lejano.getEstado()).isEqualTo(EstadoControlPreventivo.PROGRAMADO);
         assertThat(atrasado.getEstadoModificadoPor()).isEqualTo("SYSTEM");
         assertThat(lejano.getEstadoModificadoPor()).isNull();
-        assertThat(plan.getFirst().avisos()).extracting(Aviso::control).doesNotContain("Lejano");
+        assertThat(plan.getFirst().avisos()).extracting(Aviso::control).isNotEmpty().doesNotContain("Lejano");
     }
 
     @Test

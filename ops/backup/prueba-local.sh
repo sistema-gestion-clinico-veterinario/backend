@@ -108,6 +108,19 @@ INSERT INTO system_logs(timestamp, correlation_id, category, event, outcome, htt
 VALUES (CURRENT_TIMESTAMP, 'prueba-auditoria-0001', 'HTTP', 'HTTP_REQUEST', 'SUCCESS', 'POST',
         '/api/v1/pagos', 201, 42, 'operador@softvet.test', 1, '127.0.0.1',
         'Navegador de prueba');
+INSERT INTO audit_logs(timestamp, correlation_id, outcome, user_email, user_role, company_id,
+                       company_name, action, module, details, ip_address, dispositivo,
+                       business_trace_id, entity_type, entity_id, previous_value, new_value)
+VALUES (CURRENT_TIMESTAMP - INTERVAL '30 days', 'prueba-auditoria-antigua', 'SUCCESS', 'operador@softvet.test',
+        'ROLE_ADMIN', 1, 'Clínica 1', 'REGISTRAR_PAGO', 'Caja',
+        'Pago antiguo de prueba', '127.0.0.1', 'Navegador de prueba',
+        'trz-prueba-0002', 'PAGO', '2', NULL, 'REGISTRADO');
+INSERT INTO system_logs(timestamp, correlation_id, category, event, outcome, http_method,
+                        request_path, status_code, duration_ms, user_email, company_id,
+                        ip_address, dispositivo)
+VALUES (CURRENT_TIMESTAMP - INTERVAL '30 days', 'prueba-auditoria-antigua', 'HTTP', 'HTTP_REQUEST', 'SUCCESS', 'POST',
+        '/api/v1/pagos', 201, 42, 'operador@softvet.test', 1, '127.0.0.1',
+        'Navegador de prueba');
 SQL
 
 echo "Generando una clave de prueba..."
@@ -216,6 +229,34 @@ verificar "exporta y cifra la auditoría funcional y técnica" env \
   BACKUP_SKIP_UPLOAD=1 BACKUP_OUT_DIR="$SALIDA" bash "$AQUI/respaldar-logs.sh"
 verificar "genera datos y manifiesto cifrados para logs" test \
   -s "$SALIDA/data-03.gpg" -a -s "$SALIDA/meta-03.gpg"
+
+periodo_logs() {
+  local politica="$1"; shift
+  env "$@" POLITICA_PRUEBA="$politica" bash -c \
+    '. "$0/lib-plan-respaldo.sh"; POLITICA="$POLITICA_PRUEBA"; PERIODO_HASTA="2026-11-30T12:00:00Z"; resolver_periodo_logs && printf "%s" "$PERIODO_DESDE"' "$AQUI"
+}
+echo "Ventana de logs por política de retención"
+verificar "  - p01 exporta una ventana de 8 días por defecto" test "$(periodo_logs p01)" = "2026-11-22T12:00:00Z"
+verificar "  - p01 respeta BACKUP_LOGS_VENTANA_DIAS" test "$(periodo_logs p01 BACKUP_LOGS_VENTANA_DIAS=3)" = "2026-11-27T12:00:00Z"
+verificar "  - p02 exporta todo el historial" test "$(periodo_logs p02)" = "1970-01-01T00:00:00Z"
+verificar "  - p03 exporta todo el historial" test "$(periodo_logs p03)" = "1970-01-01T00:00:00Z"
+verificar "  - BACKUP_LOGS_FROM prevalece sobre la política" test "$(periodo_logs p01 BACKUP_LOGS_FROM=2026-01-01T00:00:00Z)" = "2026-01-01T00:00:00Z"
+debe_fallar "  - rechaza una ventana que no es un entero" periodo_logs p01 BACKUP_LOGS_VENTANA_DIAS=abc
+debe_fallar "  - rechaza una ventana de cero días" periodo_logs p01 BACKUP_LOGS_VENTANA_DIAS=0
+debe_fallar "  - rechaza una ventana mayor a 365 días" periodo_logs p01 BACKUP_LOGS_VENTANA_DIAS=400
+
+logs_exportados() {
+  env BACKUP_DB_URL="$(url origen)" GPG_PUBLIC_KEY="$CLAVE_PUBLICA" \
+    GPG_EXPECTED_FINGERPRINT="$HUELLA_ESPERADA" \
+    GPG_SIGNING_PRIVATE_KEY="$CLAVE_FIRMA_PRIVADA" GPG_EXPECTED_SIGNING_FINGERPRINT="$HUELLA_FIRMA" \
+    GPG_SIGNING_PASSPHRASE="$FRASE_FIRMA" \
+    BACKUP_RECOVERY_POINT_ID="$RECOVERY_POINT_ID" BACKUP_RETENTION_POLICY="$1" \
+    BACKUP_SKIP_UPLOAD=1 BACKUP_OUT_DIR="$T/logs-$1" bash "$AQUI/respaldar-logs.sh" \
+    | sed -n 's/^Logs respaldados: \([0-9]*\) eventos funcionales y \([0-9]*\) técnicos.*/\1 \2/p'
+}
+echo "Exportación de logs por política de retención"
+verificar "  - p01 deja fuera los registros de hace 30 días" test "$(logs_exportados p01)" = "1 1"
+verificar "  - p03 conserva todo el historial" test "$(logs_exportados p03)" = "2 2"
 
 SALIDA_STORAGE="$SALIDA"
 verificar "cifra dos buckets y genera un punto de recuperación" env \
