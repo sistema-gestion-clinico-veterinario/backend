@@ -168,7 +168,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         usuario.setCompany(companyToUse);
         usuario.setActivo(false);
         usuario.setEmailVerified(false);
-        String verificationToken = SecurityTokenUtils.generate();
+        String verificationToken = SecurityTokenUtils.generateForCompany(companyToUse.getId());
         usuario.setVerificationToken(SecurityTokenUtils.hash(verificationToken));
         usuario.setVerificationTokenExpiresAt(veterinaria.vargasvet.util.AppClock.now().plusHours(verificationTokenValidityHours));
 
@@ -407,9 +407,14 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         }
         entityManager.lock(usuario, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         entityManager.refresh(usuario);
-        boolean tieneContrasena = credencialRepository.findAllByUsuarioId(usuario.getId()).stream()
-                .anyMatch(veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial::isPasswordChanged);
-        if (!veterinaria.vargasvet.util.CuentaPendiente.es(usuario, tieneContrasena)) {
+        java.util.Optional<veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial> credencialActual =
+                credencialRepository.findByUsuarioIdAndCompanyId(usuario.getId(), empleado.getCompany().getId());
+        boolean credencialLista = credencialActual
+                .map(c -> c.isPasswordChanged() || c.isActivatedWithGoogle())
+                .orElseGet(() -> (usuario.isActivo() && usuario.isEmailVerified())
+                        || credencialRepository.findAllByUsuarioId(usuario.getId()).stream()
+                            .anyMatch(c -> c.isPasswordChanged() || c.isActivatedWithGoogle()));
+        if (credencialLista) {
             throw new IllegalArgumentException("La cuenta de este empleado ya fue activada");
         }
 
@@ -426,7 +431,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
             }
         }
 
-        String verificationToken = SecurityTokenUtils.generate();
+        String verificationToken = SecurityTokenUtils.generateForCompany(empleado.getCompany().getId());
         usuario.setVerificationToken(SecurityTokenUtils.hash(verificationToken));
         usuario.setVerificationTokenExpiresAt(ahora.plusHours(verificationTokenValidityHours));
         usuarioRepository.save(usuario);

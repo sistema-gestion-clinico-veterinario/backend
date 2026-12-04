@@ -290,8 +290,9 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         apoderado.setAccesoPortalModificadoEn(veterinaria.vargasvet.util.AppClock.now());
         apoderado.setAccesoPortalModificadoPor(SecurityUtils.getCurrentUserEmail());
         apoderadoRepository.save(apoderado);
-        if (!usuario.isActivo() || !usuario.isEmailVerified()) {
-            String verificationToken = SecurityTokenUtils.generate();
+        boolean credencialLista = credencialListaEnEmpresa(usuario, company);
+        if (!credencialLista) {
+            String verificationToken = SecurityTokenUtils.generateForCompany(company.getId());
             usuario.setVerificationToken(SecurityTokenUtils.hash(verificationToken));
             usuario.setVerificationTokenExpiresAt(
                     veterinaria.vargasvet.util.AppClock.now().plusHours(verificationTokenValidityHours));
@@ -302,6 +303,9 @@ public class ApoderadoServiceImpl implements ApoderadoService {
             return;
         }
 
+        apoderado.setEstadoAccesoPortal(EstadoAccesoPortalPropietario.ACTIVO);
+        apoderado.setAccesoPortalModificadoEn(veterinaria.vargasvet.util.AppClock.now());
+        apoderadoRepository.save(apoderado);
         sendNewCompanyAccessEmail(usuario, company);
     }
 
@@ -339,10 +343,8 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         }
     }
 
-    /** Aviso para cuando una identidad YA existente (encontrada por correo o
-     * DNI) se une a una empresa nueva - la persona no tiene forma de saber
-     * que ahora tiene acceso aqui tambien si no se le avisa, ya que no pasa
-     * por el flujo de activacion de cuenta nueva. */
+    /** Aviso estrictamente identificado con la clínica actual. Nunca menciona
+     * cuentas, contraseñas o relaciones que la persona pueda tener fuera de ella. */
     private void sendNewCompanyAccessEmail(Usuario usuario, Company company) {
         try {
             String resolvedCompanyName = company.getName() != null ? company.getName() : defaultCompanyName;
@@ -441,9 +443,8 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         }
         entityManager.lock(usuario, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         entityManager.refresh(usuario);
-        boolean tieneContrasena = credencialRepository.findAllByUsuarioId(usuario.getId()).stream()
-                .anyMatch(veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial::isPasswordChanged);
-        if (!veterinaria.vargasvet.util.CuentaPendiente.es(usuario, tieneContrasena)) {
+        boolean credencialLista = credencialListaEnEmpresa(usuario, apoderado.getCompany());
+        if (credencialLista) {
             throw new IllegalArgumentException("La cuenta de este cliente ya fue activada");
         }
         if (!mascotaRepository.existsByApoderadoIdAndActivoTrue(apoderado.getId())
@@ -466,7 +467,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
             }
         }
 
-        String verificationToken = SecurityTokenUtils.generate();
+        String verificationToken = SecurityTokenUtils.generateForCompany(apoderado.getCompany().getId());
         usuario.setVerificationToken(SecurityTokenUtils.hash(verificationToken));
         usuario.setVerificationTokenExpiresAt(ahora.plusHours(verificationTokenValidityHours));
         usuarioRepository.save(usuario);
@@ -793,6 +794,20 @@ public class ApoderadoServiceImpl implements ApoderadoService {
                 .filter(c -> usuario.isEmailVerified() && (c.isPasswordChanged() || c.isActivatedWithGoogle()))
                 .map(c -> EstadoAccesoPortalPropietario.ACTIVO)
                 .orElse(EstadoAccesoPortalPropietario.INVITACION_PENDIENTE);
+    }
+
+    private boolean credencialListaEnEmpresa(Usuario usuario, Company company) {
+        java.util.Optional<veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial> actual =
+                credencialRepository.findByUsuarioIdAndCompanyId(usuario.getId(), company.getId());
+        if (actual.isPresent()) {
+            return actual.get().isPasswordChanged() || actual.get().isActivatedWithGoogle();
+        }
+        // Compatibilidad con identidades antiguas que todavía no tenían credencial
+        // separada por clínica. Nunca se usa este respaldo si la credencial actual existe.
+        java.util.List<veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial> antiguas =
+                credencialRepository.findAllByUsuarioId(usuario.getId());
+        return (usuario.isActivo() && usuario.isEmailVerified()) || antiguas.stream()
+                .anyMatch(c -> c.isPasswordChanged() || c.isActivatedWithGoogle());
     }
 
     private void asegurarCredencial(Usuario usuario, Company company) {

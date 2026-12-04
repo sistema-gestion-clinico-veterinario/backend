@@ -26,6 +26,12 @@ public class PortalPropietarioPolicyService {
     @Transactional
     public int aplicarCambio(Company company, ModoAccesoPropietario anterior,
                              ModoAccesoPropietario nuevo) {
+        if (anterior == ModoAccesoPropietario.SOLO_GESTION_INTERNA
+                && nuevo == ModoAccesoPropietario.PORTAL_POR_DEFECTO) {
+            return apoderadoRepository.reactivarPropietariosConCredencialDeLaEmpresa(
+                    company.getId(), AppClock.now(), SecurityUtils.getCurrentUserEmail());
+        }
+
         if (nuevo != ModoAccesoPropietario.SOLO_GESTION_INTERNA
                 || anterior == ModoAccesoPropietario.SOLO_GESTION_INTERNA) {
             return 0;

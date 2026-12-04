@@ -26,6 +26,7 @@ public class CitaResponse {
     private Long servicioId;
     private String servicioNombre;
     private Boolean requiereConsultaClinica;
+    private String tipoControlPreventivo;
     private String motivoCita;
     private LocalDateTime fechaHoraInicio;
     private LocalDateTime fechaHoraFin;

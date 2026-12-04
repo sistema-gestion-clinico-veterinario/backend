@@ -20,6 +20,7 @@ import veterinaria.vargasvet.domain.enums.EstadoCita;
 import veterinaria.vargasvet.domain.enums.EstadoConsulta;
 import veterinaria.vargasvet.domain.enums.TipoConsulta;
 import veterinaria.vargasvet.dto.request.CerrarConsultaRequest;
+import veterinaria.vargasvet.dto.request.CierreAdministrativoConsultaRequest;
 import veterinaria.vargasvet.dto.request.ConsultaRequest;
 import veterinaria.vargasvet.dto.response.ConsultaResponse;
 import veterinaria.vargasvet.exception.ResourceNotFoundException;
@@ -41,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mockStatic;
 
 @ExtendWith(MockitoExtension.class)
 class ConsultaServiceUnitTest {
@@ -169,6 +171,43 @@ class ConsultaServiceUnitTest {
         assertEquals("doctor@vargasvet.test", consulta.getCerradoPor());
         assertNotNull(consulta.getFechaCierre());
         verify(citaRepository).save(consulta.getCita());
+    }
+
+    @Test
+    void cierreAdministrativoPermiteCerrarConPendientesYCompletaLaCita() {
+        autenticarSuperAdmin();
+        ConsultaServiceImpl service = service();
+        Consulta consulta = consultaAbiertaCompleta();
+        consulta.setPesoEnConsulta(null);
+        consulta.setAnamnesis(null);
+        CierreAdministrativoConsultaRequest request = new CierreAdministrativoConsultaRequest();
+        request.setVersion(1L);
+        ConsultaResponse mapped = new ConsultaResponse();
+        when(consultaRepository.findById(10L)).thenReturn(Optional.of(consulta));
+        when(consultaRepository.saveAndFlush(consulta)).thenReturn(consulta);
+        when(consultaMapper.toResponse(consulta)).thenReturn(mapped);
+
+        ConsultaResponse response = service.cerrarConsultaAdministrativamente(10L, request);
+
+        assertEquals(mapped, response);
+        assertEquals(EstadoConsulta.CERRADA, consulta.getEstado());
+        assertEquals(EstadoCita.COMPLETADA, consulta.getCita().getEstado());
+        verify(citaRepository).save(consulta.getCita());
+    }
+
+    @Test
+    void cierreAdministrativoRechazaUsuarioQueNoEsAdministrador() {
+        ConsultaServiceImpl service = service();
+        CierreAdministrativoConsultaRequest request = new CierreAdministrativoConsultaRequest();
+        request.setVersion(1L);
+        try (var security = mockStatic(veterinaria.vargasvet.security.SecurityUtils.class)) {
+            security.when(veterinaria.vargasvet.security.SecurityUtils::isAdmin).thenReturn(false);
+            security.when(veterinaria.vargasvet.security.SecurityUtils::isSuperAdmin).thenReturn(false);
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> service.cerrarConsultaAdministrativamente(10L, request));
+            assertEquals("Solo un administrador puede realizar el cierre excepcional de una consulta", ex.getMessage());
+        }
+        verify(consultaRepository, never()).findById(any());
     }
 
     @Test

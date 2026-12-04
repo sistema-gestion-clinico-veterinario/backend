@@ -41,7 +41,12 @@ public class CitaMapper {
         if (cita.getServicio() != null) {
             response.setServicioId(cita.getServicio().getId());
             response.setServicioNombre(cita.getServicio().getNombre());
-            response.setRequiereConsultaClinica(cita.getServicio().requiereConsultaClinica());
+            veterinaria.vargasvet.domain.enums.TipoControlServicio tipoPreventivo =
+                    cita.getServicio().getTipoControlPreventivo();
+            boolean esPreventivo = tipoPreventivo != null
+                    && tipoPreventivo != veterinaria.vargasvet.domain.enums.TipoControlServicio.NO_APLICA;
+            response.setTipoControlPreventivo(esPreventivo ? tipoPreventivo.name() : null);
+            response.setRequiereConsultaClinica(!esPreventivo && cita.getServicio().requiereConsultaClinica());
         } else {
             response.setRequiereConsultaClinica(true);
         }

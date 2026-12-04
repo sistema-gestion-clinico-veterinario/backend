@@ -20,6 +20,7 @@ import veterinaria.vargasvet.domain.entity.PasswordResetToken;
 import veterinaria.vargasvet.domain.entity.RefreshToken;
 import veterinaria.vargasvet.domain.entity.Role;
 import veterinaria.vargasvet.domain.entity.Usuario;
+import veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial;
 import veterinaria.vargasvet.domain.entity.UsuarioPorRol;
 import veterinaria.vargasvet.domain.enums.EstadoAccesoPortalPropietario;
 import veterinaria.vargasvet.domain.enums.Genero;
@@ -33,6 +34,7 @@ import veterinaria.vargasvet.repository.PasswordResetTokenRepository;
 import veterinaria.vargasvet.repository.RefreshTokenRepository;
 import veterinaria.vargasvet.repository.RoleRepository;
 import veterinaria.vargasvet.repository.UsuarioPorRolRepository;
+import veterinaria.vargasvet.repository.UsuarioEmpresaCredencialRepository;
 import veterinaria.vargasvet.repository.UsuarioRepository;
 import veterinaria.vargasvet.security.RealtimeSubscriptionGuard;
 
@@ -57,6 +59,7 @@ class PortalPropietarioPolicyIntegrationTest {
     @Autowired private PortalPropietarioPolicyService politica;
     @Autowired private CompanyRepository companyRepository;
     @Autowired private UsuarioRepository usuarioRepository;
+    @Autowired private UsuarioEmpresaCredencialRepository credencialRepository;
     @Autowired private ApoderadoRepository apoderadoRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private PasswordResetTokenRepository resetTokenRepository;
@@ -116,6 +119,24 @@ class PortalPropietarioPolicyIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject("SELECT acceso_portal_modificado_en IS NOT NULL AND acceso_portal_modificado_en = updated_at "
                 + "FROM apoderado WHERE company_id = ?", Boolean.class, clinica.getId())).isTrue();
+    }
+
+    @Test
+    void accesoParaTodosReactivaEnUnaOperacionSoloACuentasQueYaPuedenIngresar() {
+        Usuario listo = usuario();
+        Usuario sinActivar = usuario();
+        apoderado(listo, clinica, EstadoAccesoPortalPropietario.REVOCADO);
+        apoderado(sinActivar, clinica, EstadoAccesoPortalPropietario.REVOCADO);
+        credencial(listo, clinica, true, false);
+        credencial(sinActivar, clinica, false, false);
+
+        int afectados = politica.aplicarCambio(clinica, ModoAccesoPropietario.SOLO_GESTION_INTERNA,
+                ModoAccesoPropietario.PORTAL_POR_DEFECTO);
+
+        assertThat(afectados).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForList("SELECT estado_acceso_portal FROM apoderado "
+                + "WHERE company_id = ? ORDER BY id", String.class, clinica.getId()))
+                .containsExactly("ACTIVO", "REVOCADO");
     }
 
     @Test
@@ -312,6 +333,18 @@ class PortalPropietarioPolicyIntegrationTest {
     private void recuperacion(Usuario usuario, Company empresa, String token) {
         resetTokenRepository.save(PasswordResetToken.builder().token(token)
                 .expiryDate(LocalDateTime.now().plusHours(1)).usuario(usuario).company(empresa).build());
+    }
+
+    private void credencial(Usuario usuario, Company empresa, boolean contrasenaCambiada,
+                            boolean activadaConGoogle) {
+        UsuarioEmpresaCredencial credencial = new UsuarioEmpresaCredencial();
+        credencial.setUsuario(usuario);
+        credencial.setCompany(empresa);
+        credencial.setPassword("hash-de-prueba");
+        credencial.setPasswordChanged(contrasenaCambiada);
+        credencial.setActivatedWithGoogle(activadaConGoogle);
+        credencial.setCreatedAt(LocalDateTime.now());
+        credencialRepository.save(credencial);
     }
 
     private Role rol(Company empresa, RoleScope alcance, boolean activo) {
