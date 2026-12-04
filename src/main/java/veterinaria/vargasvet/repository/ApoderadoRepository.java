@@ -61,6 +61,34 @@ public interface ApoderadoRepository extends JpaRepository<Apoderado, Long> {
                                              @Param("cuando") LocalDateTime cuando,
                                              @Param("quien") String quien);
 
+    /** Reactiva en bloque solamente a los propietarios que ya pueden autenticarse
+     * con una credencial válida de esta empresa. No crea contraseñas ni invitaciones. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE apoderado a
+               SET estado_acceso_portal = 'ACTIVO',
+                   acceso_portal_modificado_en = :cuando,
+                   acceso_portal_modificado_por = :quien,
+                   updated_at = :cuando
+             WHERE a.company_id = :companyId
+               AND a.estado = true
+               AND a.estado_acceso_portal = 'REVOCADO'
+               AND EXISTS (
+                    SELECT 1
+                      FROM usuario u
+                      JOIN usuario_empresa_credencial c
+                        ON c.usuario_id = u.id
+                       AND c.company_id = :companyId
+                     WHERE u.id = a.user_id
+                       AND u.activo = true
+                       AND u.email_verified = true
+                       AND (c.password_changed = true OR c.activada_con_google = true)
+               )
+            """, nativeQuery = true)
+    int reactivarPropietariosConCredencialDeLaEmpresa(@Param("companyId") Integer companyId,
+                                                       @Param("cuando") LocalDateTime cuando,
+                                                       @Param("quien") String quien);
+
     java.util.Optional<Apoderado> findFirstByCompany_IdOrderByIdAsc(Integer companyId);
 
     java.util.Optional<Apoderado> findFirstByOrderByIdAsc();

@@ -48,7 +48,7 @@
                         <td style="background-color:#dbeafe;padding:5px 12px;border:1px solid #bfdbfe;">
                           <p
                             style="margin:0;font-family:'Barlow',Arial,sans-serif;font-size:10px;font-weight:700;color:#1d4ed8;letter-spacing:1.8px;text-transform:uppercase;">
-                            Nueva empresa</p>
+                            Acceso habilitado</p>
                         </td>
                       </tr>
                     </table>
@@ -63,14 +63,13 @@
             <td style="padding:32px 40px 0;">
               <p
                 style="margin:0 0 4px;font-family:'Barlow',Arial,sans-serif;font-size:10px;font-weight:700;color:#1d4ed8;letter-spacing:2.5px;text-transform:uppercase;">
-                Nuevo acceso</p>
+                Portal de clientes</p>
               <p
                 style="margin:0 0 8px;font-family:'Barlow',Arial,sans-serif;font-size:24px;font-weight:700;color:#111111;line-height:1.25;">
                 ¡Hola, <span th:text="${nombre}">—</span>!</p>
               <p style="margin:0;font-family:'Barlow',Arial,sans-serif;font-size:14px;color:#888888;line-height:1.75;">
-                Te acaban de registrar en <span style="color:#111111;font-weight:600;"
-                  th:text="${companyName}">Veterinaria</span>. Ya existe una cuenta asociada a este correo, así que
-                no es necesario crear una nueva: ingresa con tu usuario y contraseña habituales.</p>
+                <span style="color:#111111;font-weight:600;" th:text="${companyName}">Veterinaria</span>
+                habilitó tu acceso a su portal de clientes. Utiliza el siguiente enlace para ingresar.</p>
             </td>
           </tr>
 
@@ -89,7 +88,7 @@
                       <span th:text="${username}">usuario</span></p>
                     <p
                       style="margin:8px 0 0;font-family:'Barlow',Arial,sans-serif;font-size:13px;color:#555555;line-height:1.8;">
-                      Usa la contraseña de tu cuenta existente - no necesitas crear una nueva ni cambiarla.</p>
+                      Ingresa únicamente desde el enlace oficial de <span th:text="${companyName}">la veterinaria</span>.</p>
                   </td>
                 </tr>
               </table>
@@ -105,11 +104,11 @@
                   <td style="padding:20px 22px;">
                     <p
                       style="margin:0 0 4px;font-family:'Barlow',Arial,sans-serif;font-size:10px;font-weight:700;color:#aaaaaa;letter-spacing:2px;text-transform:uppercase;">
-                      Accede a esta empresa</p>
+                      Accede al portal</p>
                     <p
                       style="margin:0 0 16px;font-family:'Barlow',Arial,sans-serif;font-size:13px;color:#555555;line-height:1.7;">
-                      Cada empresa tiene su propio enlace de acceso. Guarda este para entrar a
-                      <span th:text="${companyName}">Veterinaria</span> de ahora en adelante.</p>
+                      Guarda este enlace para ingresar al portal de
+                      <span th:text="${companyName}">Veterinaria</span>.</p>
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td style="background-color:#0066AA;">
@@ -141,7 +140,7 @@
             <td style="padding:24px 40px 32px;">
               <p
                 style="margin:0 0 14px;font-family:'Barlow',Arial,sans-serif;font-size:10px;font-weight:700;color:#aaaaaa;letter-spacing:2px;text-transform:uppercase;">
-                ¿No reconoces esta empresa?</p>
+                ¿No reconoces este acceso?</p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
                 style="background-color:#f8f8f8;border:1px solid #eeeeee;">
                 <tr>

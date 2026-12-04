@@ -151,14 +151,17 @@ public class CompanyServiceImpl implements CompanyService {
         company.setUpdatedAt(LocalDateTime.now());
         company.setUpdatedBy(SecurityUtils.getCurrentUserEmail());
         Company savedCompany = companyRepository.save(company);
-        int accesosRevocados = portalPropietarioPolicyService.aplicarCambio(
+        int accesosActualizados = portalPropietarioPolicyService.aplicarCambio(
                 savedCompany, modoAnterior, savedCompany.getModoAccesoPropietario());
         saveOperatingHours(savedCompany, dto.getOperatingHours());
 
         auditLogService.log(savedCompany.getId(), "ACTUALIZAR_EMPRESA", "Empresa",
                 "Se actualizó la configuración de la empresa " + savedCompany.getName()
-                        + (accesosRevocados > 0
-                            ? ". Accesos de propietarios revocados: " + accesosRevocados
+                        + (accesosActualizados > 0
+                            ? (savedCompany.getModoAccesoPropietario()
+                                    == veterinaria.vargasvet.domain.enums.ModoAccesoPropietario.SOLO_GESTION_INTERNA
+                                ? ". Accesos de propietarios revocados: " + accesosActualizados
+                                : ". Accesos de propietarios reactivados: " + accesosActualizados)
                             : ""));
 
         return mapToDTO(savedCompany);

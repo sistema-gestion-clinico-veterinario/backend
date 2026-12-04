@@ -22,6 +22,10 @@ public class CartillaAplicacionRequest {
     @NotNull(message = "Debe seleccionar la mascota")
     private Long mascotaId;
 
+    /** Cita preventiva ya iniciada. Si llega, la aplicación completa esta cita y
+     * no genera una segunda cita de cobro. */
+    private Long citaId;
+
     /** Control pendiente que esta aplicacion completa. */
     private Long controlPreventivoId;
 

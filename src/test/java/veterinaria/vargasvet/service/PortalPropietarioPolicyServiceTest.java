@@ -83,7 +83,25 @@ class PortalPropietarioPolicyServiceTest {
     }
 
     @Test
-    void volverAHabilitarElPortalNoReactivaPropietariosAutomaticamente() {
+    void accesoParaTodosReactivaEnBloquePropietariosConCredencialSinEnviarCorreos() {
+        when(apoderadoRepository.reactivarPropietariosConCredencialDeLaEmpresa(eq(3),
+                any(LocalDateTime.class), eq("admin@clinica.test"))).thenReturn(500);
+
+        int afectados;
+        try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserEmail).thenReturn("admin@clinica.test");
+            afectados = service.aplicarCambio(company(), ModoAccesoPropietario.SOLO_GESTION_INTERNA,
+                    ModoAccesoPropietario.PORTAL_POR_DEFECTO);
+        }
+
+        assertThat(afectados).isEqualTo(500);
+        verify(apoderadoRepository).reactivarPropietariosConCredencialDeLaEmpresa(eq(3),
+                any(LocalDateTime.class), eq("admin@clinica.test"));
+        verifyNoInteractions(passwordResetTokenRepository, usuarioRepository, sessionSecurityService);
+    }
+
+    @Test
+    void portalOpcionalNoReactivaPropietariosAutomaticamente() {
         int afectados = service.aplicarCambio(company(), ModoAccesoPropietario.SOLO_GESTION_INTERNA,
                 ModoAccesoPropietario.PORTAL_OPCIONAL);
 
