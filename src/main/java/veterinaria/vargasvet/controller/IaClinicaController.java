@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.validation.Valid;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import veterinaria.vargasvet.dto.ApiResponse;
@@ -20,6 +22,10 @@ import veterinaria.vargasvet.integration.DiagnosticoIAClient.ArchivoParte;
 import veterinaria.vargasvet.security.AiServiceScope;
 import veterinaria.vargasvet.security.AiServiceTokenProvider;
 import veterinaria.vargasvet.service.AutorizacionIaService;
+import veterinaria.vargasvet.service.ReporteDiagnosticoIaService;
+import veterinaria.vargasvet.dto.request.GuardarReporteIaRequest;
+import veterinaria.vargasvet.dto.response.ReporteIaDetalleResponse;
+import veterinaria.vargasvet.dto.response.ReporteIaResumenResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +48,30 @@ public class IaClinicaController {
     private final AutorizacionIaService autorizacionIaService;
     private final DiagnosticoIAClient diagnosticoIAClient;
     private final AiServiceTokenProvider aiServiceTokenProvider;
+    private final ReporteDiagnosticoIaService reporteDiagnosticoIaService;
+
+    @GetMapping("/reportes/mascotas/{mascotaId}")
+    @PreAuthorize("@accesoValidator.can('VISTA_HISTORIAS', 'LEER')")
+    public ResponseEntity<ApiResponse<List<ReporteIaResumenResponse>>> reportes(@PathVariable Long mascotaId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Historial de reportes IA",
+                reporteDiagnosticoIaService.listar(mascotaId)));
+    }
+
+    @GetMapping("/reportes/mascotas/{mascotaId}/{reporteId}")
+    @PreAuthorize("@accesoValidator.can('VISTA_HISTORIAS', 'LEER')")
+    public ResponseEntity<ApiResponse<ReporteIaDetalleResponse>> reporte(
+            @PathVariable Long mascotaId, @PathVariable Long reporteId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Reporte IA",
+                reporteDiagnosticoIaService.obtener(mascotaId, reporteId)));
+    }
+
+    @PostMapping("/reportes/mascotas/{mascotaId}")
+    @PreAuthorize("@accesoValidator.can('VISTA_HISTORIAS', 'ESCRIBIR')")
+    public ResponseEntity<ApiResponse<ReporteIaDetalleResponse>> guardarReporte(
+            @PathVariable Long mascotaId, @Valid @RequestBody GuardarReporteIaRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Reporte guardado",
+                reporteDiagnosticoIaService.guardar(mascotaId, request)));
+    }
 
     @GetMapping("/autorizacion/mascotas/{mascotaId}")
     @PreAuthorize("@accesoValidator.can('VISTA_HISTORIAS', 'LEER') or @accesoValidator.can('VISTA_LABORATORIO', 'LEER')")

@@ -37,7 +37,9 @@ class IaClinicaControllerTest {
     private final AutorizacionIaService autorizaciones = mock(AutorizacionIaService.class);
     private final DiagnosticoIAClient cliente = mock(DiagnosticoIAClient.class);
     private final AiServiceTokenProvider tokens = mock(AiServiceTokenProvider.class);
-    private final IaClinicaController controller = new IaClinicaController(autorizaciones, cliente, tokens);
+    private final IaClinicaController controller = new IaClinicaController(
+            autorizaciones, cliente, tokens,
+            mock(veterinaria.vargasvet.service.ReporteDiagnosticoIaService.class));
     private final AutorizacionIaResponse vigente =
             new AutorizacionIaResponse(true, 5L, "Ana Pérez", LocalDateTime.of(2026, 10, 6, 10, 0), CanalConsentimiento.PORTAL);
 
