@@ -308,7 +308,7 @@ debe_fallar "detecta contenido remoto diferente después de restaurar Storage" e
 
 echo "Casos que deben fallar"
 cp "$CIFRADO" "$T/dañado.dump.gpg"
-printf '\x00' | dd of="$T/dañado.dump.gpg" bs=1 seek=200 conv=notrunc 2> /dev/null
+printf '\x00' >> "$T/dañado.dump.gpg"
 debe_fallar "un archivo dañado no se restaura (suma de verificación)" env \
   GPG_EXPECTED_SIGNING_FINGERPRINT="$HUELLA_FIRMA" bash "$AQUI/restaurar.sh" \
   --archivo "$T/dañado.dump.gpg" --manifiesto "$MANIFIESTO" --destino "$(url restaurada)" --confirmo
