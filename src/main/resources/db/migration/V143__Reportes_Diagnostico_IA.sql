@@ -1,4 +1,4 @@
-CREATE TABLE reporte_diagnostico_ia (
+CREATE TABLE IF NOT EXISTS reporte_diagnostico_ia (
     id BIGSERIAL PRIMARY KEY,
     mascota_id BIGINT NOT NULL REFERENCES mascota(id),
     company_id INTEGER NOT NULL REFERENCES company(id),
@@ -11,5 +11,5 @@ CREATE TABLE reporte_diagnostico_ia (
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX idx_reporte_ia_mascota_fecha
+CREATE INDEX IF NOT EXISTS idx_reporte_ia_mascota_fecha
     ON reporte_diagnostico_ia(company_id, mascota_id, creado_en DESC);
