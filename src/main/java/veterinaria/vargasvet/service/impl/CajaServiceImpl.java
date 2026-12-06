@@ -99,7 +99,7 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional
     public MovimientoCajaResponse registrarDevolucion(Long citaId) {
-        Cita cita = citaRepository.findById(citaId)
+        Cita cita = citaRepository.findByIdForUpdate(citaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cita no encontrada: " + citaId));
 
         if (cita.getEstado() != EstadoCita.CANCELADA) {
@@ -225,7 +225,7 @@ public class CajaServiceImpl implements CajaService {
         if (resolucion.caja() == null) {
             return null;
         }
-        return sesionCajaRepository.findFirstByCajaIdAndEstado(resolucion.caja().getId(), EstadoSesionCaja.ABIERTA)
+        return sesionCajaRepository.bloquearPorCajaYEstado(resolucion.caja().getId(), EstadoSesionCaja.ABIERTA)
                 .map(this::actualizarCalculo)
                 .map(this::toSesionResponse)
                 .orElse(null);
@@ -291,7 +291,14 @@ public class CajaServiceImpl implements CajaService {
         sesion.setEfectivoContado(request.getEfectivoContado());
         sesion.setDiferencia(request.getEfectivoContado().subtract(sesion.getEfectivoEsperado()));
         sesion.setObservaciones(request.getObservaciones());
-        return toSesionResponse(sesionCajaRepository.save(sesion));
+        SesionCajaResponse response = toSesionResponse(sesionCajaRepository.save(sesion));
+
+        auditLogService.log(request.getCompanyId(), "ARQUEO_CAJA", "Caja",
+            "Se realizó un arqueo de caja. Efectivo esperado: S/ " + sesion.getEfectivoEsperado()
+                + ", efectivo contado: S/ " + sesion.getEfectivoContado()
+                + ", diferencia: S/ " + sesion.getDiferencia());
+
+        return response;
     }
 
     @Override
@@ -300,8 +307,14 @@ public class CajaServiceImpl implements CajaService {
         validarCompanyId(request.getCompanyId());
         SesionCaja sesion = sesionParaOperar(request);
         actualizarCalculo(sesion);
+        BigDecimal diferencia = request.getEfectivoContado().subtract(sesion.getEfectivoEsperado());
+        boolean sinObservaciones = request.getObservaciones() == null || request.getObservaciones().isBlank();
+        if (diferencia.signum() != 0 && sinObservaciones) {
+            throw new IllegalArgumentException("El efectivo contado no coincide con lo esperado (S/ "
+                    + sesion.getEfectivoEsperado() + "). Explica la diferencia en las observaciones.");
+        }
         sesion.setEfectivoContado(request.getEfectivoContado());
-        sesion.setDiferencia(request.getEfectivoContado().subtract(sesion.getEfectivoEsperado()));
+        sesion.setDiferencia(diferencia);
         sesion.setObservaciones(request.getObservaciones());
         sesion.setEstado(EstadoSesionCaja.CERRADA);
         sesion.setCerradaAt(veterinaria.vargasvet.util.AppClock.now());
@@ -319,7 +332,7 @@ public class CajaServiceImpl implements CajaService {
 
     private SesionCaja sesionDeEsteEquipo(Integer companyId) {
         veterinaria.vargasvet.domain.entity.Caja caja = puntoCobroService.resolverParaOperar(companyId);
-        return sesionCajaRepository.findFirstByCajaIdAndEstado(caja.getId(), EstadoSesionCaja.ABIERTA)
+        return sesionCajaRepository.bloquearPorCajaYEstado(caja.getId(), EstadoSesionCaja.ABIERTA)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Debe abrir la caja de «" + caja.getNombre() + "» antes de registrar movimientos"));
     }
@@ -332,7 +345,7 @@ public class CajaServiceImpl implements CajaService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "Solo un administrador puede cerrar la caja de otra persona");
         }
-        return sesionCajaRepository.findByIdAndCompanyId(request.getSesionId(), request.getCompanyId())
+        return sesionCajaRepository.bloquearPorIdYCompany(request.getSesionId(), request.getCompanyId())
                 .filter(sesion -> sesion.getEstado() == EstadoSesionCaja.ABIERTA)
                 .orElseThrow(() -> new IllegalArgumentException("Esa caja ya no está abierta"));
     }
