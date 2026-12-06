@@ -271,6 +271,7 @@ public class PetOwnershipService {
         pet.setEstadoModificadoPor(SecurityUtils.getCurrentUserEmail());
         pet.setFechaModificacionEstado(now);
         mascotaRepository.save(pet);
+        mascotaRepository.sincronizarEstadoHistoriaClinica(pet.getId(), false);
         auditLogService.log(companyId, "DESACTIVAR_MASCOTA", "Mascotas",
                 "Se desactivó a la mascota " + pet.getNombreCompleto()
                         + " porque ninguna persona activa puede autorizar su atención ("
@@ -285,6 +286,7 @@ public class PetOwnershipService {
         pet.setEstadoModificadoPor(SecurityUtils.getCurrentUserEmail());
         pet.setFechaModificacionEstado(now);
         mascotaRepository.save(pet);
+        mascotaRepository.sincronizarEstadoHistoriaClinica(pet.getId(), true);
         auditLogService.log(companyId, "ACTIVAR_MASCOTA", "Mascotas",
                 "Se reactivó a la mascota " + pet.getNombreCompleto()
                         + " porque su propietario volvió a estar activo");

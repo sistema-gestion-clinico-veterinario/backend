@@ -80,6 +80,23 @@ class MascotaServiceImplEstadoTest {
     }
 
     @Test
+    void darDeBajaALaMascotaTambienInactivaSuHistoriaClinica() {
+        service.cambiarEstado(5L, request(false, MotivoBajaMascota.FALLECIMIENTO));
+
+        verify(mascotaRepository).sincronizarEstadoHistoriaClinica(5L, false);
+    }
+
+    @Test
+    void reactivarALaMascotaTambienReactivaSuHistoriaClinica() {
+        mascota.setActivo(false);
+        mascota.setMotivoBaja(MotivoBajaMascota.FALLECIMIENTO);
+
+        service.cambiarEstado(5L, request(true, null));
+
+        verify(mascotaRepository).sincronizarEstadoHistoriaClinica(5L, true);
+    }
+
+    @Test
     void losMotivosAutomaticosNoSePuedenElegirAMano() {
         assertThatThrownBy(() -> service.cambiarEstado(5L, request(false, MotivoBajaMascota.BAJA_DEL_PROPIETARIO)))
                 .isInstanceOf(IllegalArgumentException.class)

@@ -3,6 +3,7 @@ package veterinaria.vargasvet.repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -16,6 +17,10 @@ import java.util.List;
 
 @Repository
 public interface MascotaRepository extends JpaRepository<Mascota, Long> {
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE HistoriaClinica h SET h.activa = :activa WHERE h.mascota.id = :mascotaId")
+    int sincronizarEstadoHistoriaClinica(@Param("mascotaId") Long mascotaId, @Param("activa") boolean activa);
 
     @Query("SELECT m FROM Mascota m WHERE m.apoderado.id = :apoderadoId")
     List<Mascota> findByApoderadoId(@Param("apoderadoId") Long apoderadoId);
