@@ -2,6 +2,7 @@ package veterinaria.vargasvet.dto.request;
 
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -16,6 +17,7 @@ public class ArqueoCajaRequest {
     @NotNull
     @DecimalMin("0.00")
     @DecimalMax("100000.00")
+    @Digits(integer = 6, fraction = 2, message = "El monto admite como máximo 2 decimales")
     private BigDecimal efectivoContado;
 
     @Size(max = 300)
