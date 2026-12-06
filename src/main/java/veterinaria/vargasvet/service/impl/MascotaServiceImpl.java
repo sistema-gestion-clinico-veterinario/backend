@@ -285,6 +285,7 @@ public class MascotaServiceImpl implements MascotaService {
         mascota.setFechaModificacionEstado(veterinaria.vargasvet.util.AppClock.now());
 
         mascotaRepository.save(mascota);
+        mascotaRepository.sincronizarEstadoHistoriaClinica(mascota.getId(), Boolean.TRUE.equals(request.getActive()));
 
         auditLogService.log(
             Boolean.TRUE.equals(request.getActive()) ? "ACTIVAR_MASCOTA" : "DESACTIVAR_MASCOTA",
