@@ -20,6 +20,7 @@ import veterinaria.vargasvet.repository.UsuarioRepository;
 import veterinaria.vargasvet.security.SecurityUtils;
 import veterinaria.vargasvet.util.AppClock;
 import veterinaria.vargasvet.util.DispositivoInfo;
+import veterinaria.vargasvet.util.PlazoDerechos;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -147,11 +148,15 @@ public class SolicitudDerechoDatosService {
 
     private SolicitudDerechoDatosResponse respuesta(SolicitudDerechoDatos s, boolean revelarTitular) {
         Usuario u = s.getUsuario();
+        boolean abierta = !esTerminal(s.getEstado());
+        LocalDate hoy = AppClock.today();
         return new SolicitudDerechoDatosResponse(s.getId(), s.getTipo(), s.getEstado(), s.getDescripcion(),
                 s.getDatoRectificar(), s.isIdentidadVerificada(), s.getMetodoVerificacion(), s.getCreadaAt(),
-                s.getFechaLimite(), !esTerminal(s.getEstado()) && s.getFechaLimite().isBefore(AppClock.today()),
+                s.getFechaLimite(), abierta && s.getFechaLimite().isBefore(hoy),
                 s.getRespuesta(), s.getMotivoRechazo(), s.getResueltaAt(),
-                revelarTitular ? nombre(u) : null, revelarTitular ? u.getEmail() : null);
+                revelarTitular ? nombre(u) : null, revelarTitular ? u.getEmail() : null,
+                abierta ? PlazoDerechos.diasHabilesRestantes(hoy, s.getFechaLimite()) : null,
+                abierta && PlazoDerechos.proximaAVencer(hoy, s.getFechaLimite()));
     }
 
     private boolean esTerminal(EstadoSolicitudDerecho estado) {

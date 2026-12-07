@@ -11,6 +11,7 @@ import veterinaria.vargasvet.domain.entity.AuditLog;
 import veterinaria.vargasvet.domain.entity.Usuario;
 import veterinaria.vargasvet.repository.AuditLogRepository;
 import veterinaria.vargasvet.repository.CompanyRepository;
+import veterinaria.vargasvet.repository.UsuarioRepository;
 import veterinaria.vargasvet.security.AccountLockoutService;
 import veterinaria.vargasvet.security.ClientIpResolver;
 import veterinaria.vargasvet.service.impl.AuditLogServiceImpl;
@@ -31,7 +32,7 @@ class AuditoriaConDispositivoTest {
 
     private final AuditLogRepository repositorio = mock(AuditLogRepository.class);
     private final AuditLogServiceImpl servicio = new AuditLogServiceImpl(repositorio, mock(AuditRealtimePublisher.class),
-            mock(CompanyRepository.class), mock(ClientIpResolver.class));
+            mock(CompanyRepository.class), mock(ClientIpResolver.class), mock(UsuarioRepository.class));
 
     private AuditLog guardado() {
         ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
@@ -41,7 +42,7 @@ class AuditoriaConDispositivoTest {
 
     private void registrar() {
         when(repositorio.save(any(AuditLog.class))).thenAnswer(i -> i.getArgument(0));
-        servicio.log("ana@clinica.test", "ROLE_ADMIN", 7, "Clínica Patitas", "PUBLICAR_AVISO_PRIVACIDAD", "Seguridad",
+        servicio.log(55, "ROLE_ADMIN", 7, "Clínica Patitas", "PUBLICAR_AVISO_PRIVACIDAD", "Seguridad",
                 "Se publicó la versión 2", "190.40.10.5");
     }
 
@@ -129,5 +130,18 @@ class AuditoriaConDispositivoTest {
         verify(auditoria).save(captor.capture());
         assertThat(captor.getValue().getCorrelationId()).isEqualTo("login-prueba-0001");
         assertThat(captor.getValue().getOutcome()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void guardaElIdentificadorInternoYNingunCorreoNiEnElTextoDescriptivo() {
+        when(repositorio.save(any(AuditLog.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        servicio.log(55, "ROLE_ADMIN", 7, "Clínica Patitas", "ACTUALIZAR_EMPLEADO", "Empleados",
+                "Se actualizó a Ana Pérez (ana.perez@clinica.test) y se avisó a otra@mail.com", "190.40.10.5");
+
+        AuditLog registro = guardado();
+        assertThat(registro.getUserId()).isEqualTo(55);
+        assertThat(registro.getDetails()).doesNotContain("@")
+                .isEqualTo("Se actualizó a Ana Pérez ([correo]) y se avisó a [correo]");
     }
 }

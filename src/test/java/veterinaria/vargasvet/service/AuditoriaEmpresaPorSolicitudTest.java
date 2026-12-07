@@ -9,6 +9,7 @@ import veterinaria.vargasvet.domain.entity.AuditLog;
 import veterinaria.vargasvet.domain.entity.Company;
 import veterinaria.vargasvet.repository.AuditLogRepository;
 import veterinaria.vargasvet.repository.CompanyRepository;
+import veterinaria.vargasvet.repository.UsuarioRepository;
 import veterinaria.vargasvet.security.ClientIpResolver;
 import veterinaria.vargasvet.service.impl.AuditLogServiceImpl;
 
@@ -28,7 +29,8 @@ class AuditoriaEmpresaPorSolicitudTest {
     private final AuditLogRepository auditLogRepository = mock(AuditLogRepository.class);
     private final CompanyRepository companyRepository = mock(CompanyRepository.class);
     private final AuditLogServiceImpl servicio = new AuditLogServiceImpl(auditLogRepository,
-            mock(AuditRealtimePublisher.class), companyRepository, mock(ClientIpResolver.class));
+            mock(AuditRealtimePublisher.class), companyRepository, mock(ClientIpResolver.class),
+            mock(UsuarioRepository.class));
 
     @AfterEach
     void cerrarLaSolicitud() {
@@ -106,7 +108,7 @@ class AuditoriaEmpresaPorSolicitudTest {
     void fueraDeUnaSolicitudCadaEventoConsultaLaEmpresa() {
         when(companyRepository.findById(7)).thenReturn(Optional.of(empresa(7, "Clinica Patitas")));
 
-        servicio.log("ana@clinica.test", "ROLE_ADMIN", 7, "Clinica Patitas", "A", "Horarios", "uno", null);
+        servicio.log(55, "ROLE_ADMIN", 7, "Clinica Patitas", "A", "Horarios", "uno", null);
         servicio.log(7, "B", "Horarios", "dos");
         servicio.log(7, "C", "Horarios", "tres");
 

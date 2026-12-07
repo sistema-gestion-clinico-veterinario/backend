@@ -74,4 +74,10 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM Usuario u WHERE u.verificationToken = :token")
     Optional<Usuario> findByVerificationTokenForUpdate(@Param("token") String token);
+
+    @Query("SELECT u.id FROM Usuario u WHERE LOWER(u.email) LIKE LOWER(CONCAT('%', :fragmento, '%'))")
+    List<Integer> idsPorCorreoQueContiene(@Param("fragmento") String fragmento);
+
+    @Query("SELECT u.id, u.email FROM Usuario u WHERE u.id IN :ids")
+    List<Object[]> correosPorId(@Param("ids") java.util.Collection<Integer> ids);
 }

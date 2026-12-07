@@ -200,7 +200,7 @@ class UsuarioServiceImplRefreshReuseTest {
 
         assertThat(vigente.getRevokedAt()).isNotNull();
         verify(tokenProvider, never()).createRefreshToken(anyString(), any(), any(), anyString(), anyLong());
-        verify(auditLogService).log(eq("ana@example.test"), eq("USER"), eq(COMPANY_ID), any(),
+        verify(auditLogService).log(eq(10), eq("USER"), eq(COMPANY_ID), any(),
                 eq("SESION_EXPIRADA_INACTIVIDAD"), eq("Seguridad"), anyString(), isNull());
     }
 

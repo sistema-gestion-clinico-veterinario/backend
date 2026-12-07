@@ -81,7 +81,7 @@ public class ConsentimientoDatosService {
         exigirAltaValida(companyId, AudienciaAvisoPrivacidad.PROPIETARIOS_Y_AUTORIZADOS, informada);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = {IllegalStateException.class, IllegalArgumentException.class})
     public void exigirAltaValida(Integer companyId, AudienciaAvisoPrivacidad audiencia, Boolean informada) {
         if (!complianceService.gestionadoPorSoftvet(companyId,
                 veterinaria.vargasvet.domain.enums.ControlCumplimientoClinica.AVISO_PRIVACIDAD)) return;
@@ -164,7 +164,7 @@ public class ConsentimientoDatosService {
         boolean cambio = decidir(usuario, aviso, finalidad, estado, canal, registradoPorId, motivo, ip, userAgent);
         if (cambio) {
             auditLogService.log(otorgar ? "OTORGAR_CONSENTIMIENTO_DATOS" : "RETIRAR_CONSENTIMIENTO_DATOS", "Seguridad",
-                    "Se registró por canal " + canal + " que " + usuario.getNombre() + " " + usuario.getApellido()
+                    "Se registró por canal " + canal + " que " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario)
                             + (otorgar ? " autorizó" : " revocó") + ": " + finalidad.getDescripcion());
         }
     }

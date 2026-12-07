@@ -40,7 +40,7 @@ public class HorarioEmpleadoRequest {
 
     private Boolean activo = true;
 
-    @AssertTrue(message = "Debe indicar una fecha o un dia de semana")
+    @AssertTrue(message = "Indique la fecha del turno o el día de la semana en que se repite")
     public boolean isFechaODiaSemanaValido() {
         return fecha != null || diaSemana != null;
     }

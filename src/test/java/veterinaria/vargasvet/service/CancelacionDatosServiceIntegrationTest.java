@@ -112,9 +112,9 @@ class CancelacionDatosServiceIntegrationTest {
         credencial(ana, clinica, true);
         luna = mascota("Luna", apoderadaAna);
         atencionPasada = cita(luna, apoderadaAna, EstadoCita.COMPLETADA, -30, true);
-        auditoria("LOGIN_EXITOSO", CORREO, "Inicio de sesión de " + CORREO, clinica.getId());
-        auditoria("CERRAR_CUENTA", CORREO, "El usuario cerró su cuenta: " + NOMBRE + " (" + CORREO + ")", clinica.getId());
-        auditoria("CREAR_MASCOTA", "admin@patitas.test", "Se registró a Luna, mascota de " + NOMBRE + " con DNI " + DNI, clinica.getId());
+        auditoria("LOGIN_EXITOSO", ana.getId(), "Inicio de sesión de " + CORREO, clinica.getId());
+        auditoria("CERRAR_CUENTA", ana.getId(), "El usuario cerró su cuenta: " + NOMBRE + " (" + CORREO + ")", clinica.getId());
+        auditoria("CREAR_MASCOTA", administrador.getId(), "Se registró a Luna, mascota de " + NOMBRE + " con DNI " + DNI, clinica.getId());
         em.flush();
         entrarComoAdministrador(administrador, clinica.getId());
     }
@@ -189,11 +189,11 @@ class CancelacionDatosServiceIntegrationTest {
 
         List<AuditLog> registros = auditLogRepository.findAll();
         assertThat(registros).hasSize((int) registrosAntes);
-        String todo = registros.stream().map(r -> r.getUserEmail() + " " + r.getDetails()).reduce("", String::concat);
+        String todo = registros.stream().map(AuditLog::getDetails).reduce("", String::concat);
         assertThat(todo).doesNotContain(CORREO).doesNotContain(NOMBRE).doesNotContain(DNI);
         assertThat(registros).anySatisfy(r -> {
             assertThat(r.getAction()).isEqualTo("LOGIN_EXITOSO");
-            assertThat(r.getUserEmail()).isEqualTo("titular-" + ana.getId() + "@anonimizado.invalid");
+            assertThat(r.getUserId()).isEqualTo(ana.getId());
         });
         assertThat(registros).anySatisfy(r -> assertThat(r.getDetails()).contains("Titular " + ana.getId()));
     }
@@ -289,9 +289,11 @@ class CancelacionDatosServiceIntegrationTest {
                 .startsWith("ANON-");
         assertThat(contactoRepository.findByUsuarioIdAndCompanyId(ana.getId(), otra.getId()).orElseThrow().getTelefono())
                 .isEqualTo("988777666");
-        String todo = auditLogRepository.findAll().stream().map(r -> r.getUserEmail() + " " + r.getDetails())
+        String todo = auditLogRepository.findAll().stream().map(AuditLog::getDetails)
                 .reduce("", String::concat);
         assertThat(todo).doesNotContain(CORREO);
+        assertThat(auditLogRepository.findAll()).filteredOn(r -> clinica.getId().equals(r.getCompanyId()))
+                .extracting(AuditLog::getUserId).doesNotContain(ana.getId());
     }
 
     // ------------------------------------------------------------------ cuándo no se puede ejecutar
@@ -662,8 +664,8 @@ class CancelacionDatosServiceIntegrationTest {
         return em.persist(cita);
     }
 
-    private void auditoria(String accion, String correo, String detalle, Integer companyId) {
-        em.persist(AuditLog.builder().timestamp(LocalDateTime.now()).userEmail(correo).action(accion)
+    private void auditoria(String accion, Integer usuarioId, String detalle, Integer companyId) {
+        em.persist(AuditLog.builder().timestamp(LocalDateTime.now()).userId(usuarioId).action(accion)
                 .module("Seguridad").details(detalle).companyId(companyId).build());
     }
 

@@ -149,8 +149,8 @@ class UsuarioServiceImplAdminPasswordResetTest {
 
         ArgumentCaptor<String> detalle = ArgumentCaptor.forClass(String.class);
         verify(auditLogService).log(eq(7), eq("SOLICITAR_RESET_ADMINISTRATIVO"), eq("Seguridad"), detalle.capture());
-        assertThat(detalle.getValue()).contains("Ana Pérez").contains("ana@example.test");
-        verify(auditLogService, never()).log(anyString(), anyString(), any(), anyString(), anyString(), anyString(),
+        assertThat(detalle.getValue()).contains("la persona con ID 10").doesNotContain("Ana").doesNotContain("ana@example.test");
+        verify(auditLogService, never()).log(any(Integer.class), anyString(), any(), anyString(), anyString(), anyString(),
                 anyString(), any());
     }
 

@@ -8,7 +8,9 @@ import org.springframework.web.bind.annotation.*;
 import veterinaria.vargasvet.domain.enums.EstadoSolicitudDerecho;
 import veterinaria.vargasvet.dto.ApiResponse;
 import veterinaria.vargasvet.dto.request.ResolverSolicitudDerechoRequest;
+import veterinaria.vargasvet.dto.response.ResumenPlazosDerechosResponse;
 import veterinaria.vargasvet.dto.response.SolicitudDerechoDatosResponse;
+import veterinaria.vargasvet.service.PlazosDerechosService;
 import veterinaria.vargasvet.service.SolicitudDerechoDatosService;
 
 import java.util.List;
@@ -19,11 +21,17 @@ import java.util.List;
 @PreAuthorize("@accesoValidator.hasPurpose('COMPANY_ADMIN')")
 public class DerechosDatosAdminController {
     private final SolicitudDerechoDatosService service;
+    private final PlazosDerechosService plazosService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<SolicitudDerechoDatosResponse>>> listar(
             @RequestParam(required = false) EstadoSolicitudDerecho estado) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Solicitudes de derechos de datos", service.listar(estado)));
+    }
+
+    @GetMapping("/plazos")
+    public ResponseEntity<ApiResponse<ResumenPlazosDerechosResponse>> plazos() {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Cumplimiento de plazos de derechos de datos", plazosService.resumen()));
     }
 
     @PutMapping("/{id}")

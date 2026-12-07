@@ -11,5 +11,5 @@ public record SolicitudDerechoDatosResponse(
         String datoRectificar, boolean identidadVerificada, String metodoVerificacion,
         LocalDateTime creadaAt, LocalDate fechaLimite, boolean vencida,
         String respuesta, String motivoRechazo, LocalDateTime resueltaAt,
-        String titular, String correoTitular) {
+        String titular, String correoTitular, Integer diasHabilesRestantes, boolean proximaAVencer) {
 }

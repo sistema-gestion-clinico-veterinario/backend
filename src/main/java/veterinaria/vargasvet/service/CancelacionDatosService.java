@@ -38,6 +38,7 @@ import veterinaria.vargasvet.security.SecurityTokenUtils;
 import veterinaria.vargasvet.security.SecurityUtils;
 import veterinaria.vargasvet.security.SharedRateLimitService;
 import veterinaria.vargasvet.util.AppClock;
+import veterinaria.vargasvet.util.PlazoDerechos;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -359,7 +360,7 @@ public class CancelacionDatosService {
         }
         companyMembershipService.syncLegacyCompanyField(usuario);
 
-        int auditoria = auditLogRepository.pseudonimizarCorreo(companyId, correoOriginal, seudonimoCorreo)
+        int auditoria = (identidadCompartida ? auditLogRepository.desvincularPersona(companyId, usuario.getId()) : 0)
                 + auditLogRepository.reemplazarEnDetalle(companyId, correoOriginal, seudonimoCorreo);
         auditoria += reemplazarSiEsSignificativo(companyId, nombreOriginal, seudonimoNombre);
         auditoria += reemplazarSiEsSignificativo(companyId, documentoOriginal, PREFIJO_DOCUMENTO + apoderado.getId());
@@ -488,7 +489,9 @@ public class CancelacionDatosService {
                 s.getMotivoTitular(), s.getCreadaAt(), s.getFechaLimite(), vencida, s.getResueltaAt(), s.getMotivoResolucion(),
                 paraAdministrador ? nombreCompleto(usuario) : null,
                 paraAdministrador ? usuario.getEmail() : null,
-                documento, puedeEjecutarse, impedimento);
+                documento, puedeEjecutarse, impedimento,
+                pendiente ? PlazoDerechos.diasHabilesRestantes(AppClock.today(), s.getFechaLimite()) : null,
+                pendiente && PlazoDerechos.proximaAVencer(AppClock.today(), s.getFechaLimite()));
     }
 
     private String referencia(Usuario usuario) {

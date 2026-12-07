@@ -15,30 +15,12 @@ import veterinaria.vargasvet.realtime.PublicadorTiempoReal;
 public class AuditRealtimePublisher {
 
     private final PublicadorTiempoReal publicador;
+    private final AuditLogVista vista;
 
     public void publishAfterCommit(AuditLog saved) {
         Runnable publish = () -> {
             try {
-                AuditLogDTO dto = AuditLogDTO.builder()
-                        .id(saved.getId())
-                        .timestamp(saved.getTimestamp() != null ? saved.getTimestamp().toString() : null)
-                        .userEmail(saved.getUserEmail())
-                        .userRole(saved.getUserRole())
-                        .companyId(saved.getCompanyId())
-                        .companyName(saved.getCompanyName())
-                        .action(saved.getAction())
-                        .module(saved.getModule())
-                        .details(saved.getDetails())
-                        .ipAddress(saved.getIpAddress())
-                        .dispositivo(saved.getDispositivo())
-                        .correlationId(saved.getCorrelationId())
-                        .businessTraceId(saved.getBusinessTraceId())
-                        .entityType(saved.getEntityType())
-                        .entityId(saved.getEntityId())
-                        .previousValue(saved.getPreviousValue())
-                        .newValue(saved.getNewValue())
-                        .outcome(saved.getOutcome())
-                        .build();
+                AuditLogDTO dto = vista.aDto(saved);
 
                 publicador.publicar("/topic/audit-logs", dto);
 

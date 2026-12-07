@@ -252,7 +252,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         auditLogService.log(
             "CREAR_EMPLEADO",
             "Empleados",
-            "Se registró al empleado " + dto.getNombre() + " " + dto.getApellido() + " con email " + dto.getEmail()
+            "Se registró al empleado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(savedUser)
         );
 
         if (registroSinAviso) {
@@ -260,7 +260,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
                     companyIdToUse,
                     "REGISTRAR_PERSONAL_SIN_AVISO",
                     "Seguridad",
-                    "La plataforma registró a " + dto.getNombre() + " " + dto.getApellido()
+                    "La plataforma registró a " + veterinaria.vargasvet.util.ReferenciaPersona.de(savedUser)
                             + " antes de que la empresa publicara su aviso de privacidad de trabajadores");
         }
 
@@ -298,7 +298,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
 
         if (dto.getEmail() != null && !dto.getEmail().equals(usuario.getEmail())) {
             throw new IllegalArgumentException(
-                    "El correo de acceso solo puede modificarse mediante el proceso seguro de doble confirmación");
+                    "El correo de acceso no se cambia desde este formulario. Deje el correo actual y use la opción «Cambiar correo de acceso» del menú de la persona");
         }
 
         if (dto.getNombre() != null) usuario.setNombre(dto.getNombre());
@@ -385,7 +385,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         auditLogService.log(
             "ACTUALIZAR_EMPLEADO",
             "Empleados",
-            "Se actualizaron los datos del empleado " + usuario.getNombre() + " " + usuario.getApellido() + " (" + usuario.getEmail() + ")"
+            "Se actualizaron los datos del empleado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(usuario)
         );
 
         UserProfileDTO updatedProfile = userMapper.toProfileDTO(usuario);
@@ -444,7 +444,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         }
 
         auditLogService.log(companyIdOf(empleado), "REENVIAR_INVITACION_EMPLEADO", "Empleados",
-                "Se reenvió la invitación de activación a " + nombre + " (" + usuario.getEmail() + ")");
+                "Se reenvió la invitación de activación a " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario));
     }
 
     @Transactional
@@ -527,7 +527,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
             empleadoCompanyId,
             accion,
             "Empleados",
-            hecho + " al empleado " + usuario.getNombre() + " " + usuario.getApellido() + " (" + usuario.getEmail() + ")"
+            hecho + " al empleado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(usuario)
                     + veterinaria.vargasvet.util.AuditDetails.reasonSuffix(motivo)
                     + (cajas.isEmpty() ? "" : ". Tenía abierta la caja " + String.join(", ", cajas)
                             + ": un administrador debe cerrarla")
@@ -608,7 +608,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         auditLogService.log(
             "ASIGNAR_HORARIOS_MASIVO",
             "Horarios",
-            "Asignación masiva de horarios para el empleado " + empleado.getUser().getNombre() + " " + empleado.getUser().getApellido() + " entre " + start + " y " + end
+            "Asignación masiva de horarios para el empleado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(empleado.getUser()) + " entre " + start + " y " + end
         );
     }
 
@@ -947,7 +947,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         auditLogService.log(
             "CLONAR_HORARIOS_SEMANA",
             "Horarios",
-            "Se clonó la semana de horarios del empleado " + empleado.getUser().getNombre() + " " + empleado.getUser().getApellido() + " desde " + sourceStart + " hacia " + targetStart
+            "Se clonó la semana de horarios del empleado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(empleado.getUser()) + " desde " + sourceStart + " hacia " + targetStart
         );
     }
 
@@ -1040,7 +1040,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         auditLogService.log(
             "CLONAR_HORARIOS_DIA",
             "Horarios",
-            "Se clonó el día de horarios del empleado " + empleado.getUser().getNombre() + " " + empleado.getUser().getApellido() + " del " + sourceDate + " hacia el " + targetDate
+            "Se clonó el día de horarios del empleado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(empleado.getUser()) + " del " + sourceDate + " hacia el " + targetDate
         );
     }
 
@@ -1102,7 +1102,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
         auditLogService.log(
             "ELIMINAR_HORARIOS_MASIVO",
             "Horarios",
-            "Se eliminaron masivamente los horarios del empleado " + empleado.getUser().getNombre() + " " + empleado.getUser().getApellido() + " del " + startDate + " al " + endDate
+            "Se eliminaron masivamente los horarios del empleado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(empleado.getUser()) + " del " + startDate + " al " + endDate
         );
     }
 
