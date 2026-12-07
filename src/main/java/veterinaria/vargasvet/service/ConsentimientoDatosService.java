@@ -81,7 +81,7 @@ public class ConsentimientoDatosService {
         exigirAltaValida(companyId, AudienciaAvisoPrivacidad.PROPIETARIOS_Y_AUTORIZADOS, informada);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = {IllegalStateException.class, IllegalArgumentException.class})
     public void exigirAltaValida(Integer companyId, AudienciaAvisoPrivacidad audiencia, Boolean informada) {
         if (!complianceService.gestionadoPorSoftvet(companyId,
                 veterinaria.vargasvet.domain.enums.ControlCumplimientoClinica.AVISO_PRIVACIDAD)) return;
