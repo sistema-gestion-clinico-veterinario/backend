@@ -149,45 +149,10 @@ public class CitaServiceImpl implements CitaService {
         validarFechaCitaNoPasada(fechaInicio);
         LocalDateTime fechaFin = fechaInicio.plusMinutes(duracion);
 
-        DiaSemana diaSemana = toDiaSemana(fechaInicio.getDayOfWeek());
-        LocalTime horaInicio = fechaInicio.toLocalTime();
-        LocalTime horaFinCita = fechaFin.toLocalTime();
-
-        // Validación contra el horario de la clínica (solo si NO es emergencia)
-        Company company = veterinario.getCompany();
-        
-        if (!esEmergencia && company != null) {
-            LocalDate fechaCita = fechaInicio.toLocalDate();
-            
-            // 1. Validar excepciones (feriados/cierres)
-            companyExceptionRepository.findByCompanyIdAndDate(company.getId(), fechaCita)
-                    .ifPresent(ex -> {
-                        if (Boolean.FALSE.equals(ex.getIsOpen())) {
-                            throw new IllegalArgumentException("La clínica está cerrada el día " + fechaCita + " (" + ex.getDescription() + ")");
-                        }
-                    });
-
-            // 2. Validar horario maestro de la clínica
-            CompanyOperatingHour opHour = companyOperatingHourRepository.findByCompanyIdAndDiaSemana(company.getId(), diaSemana)
-                    .orElseThrow(() -> new IllegalArgumentException("La clínica no atiende los días " + diaSemana));
-            
-            if (Boolean.FALSE.equals(opHour.getIsOpen())) {
-                throw new IllegalArgumentException("La clínica no abre los días " + diaSemana);
-            }
-
-            if (horaInicio.isBefore(opHour.getOpeningTime()) || horaFinCita.isAfter(opHour.getClosingTime())) {
-                throw new IllegalArgumentException(String.format("La cita (%s-%s) está fuera del horario de la clínica (%s-%s)",
-                        horaInicio, horaFinCita, opHour.getOpeningTime(), opHour.getClosingTime()));
-            }
-
-            // 3. Validar el turno específico del veterinario para esa fecha
-            HorarioEmpleado turno = veterinario.getHorarios().stream()
-                    .filter(h -> h.getFecha().equals(fechaCita) && Boolean.TRUE.equals(h.getActivo()))
-                    .filter(h -> (horaInicio.equals(h.getHoraInicio()) || horaInicio.isAfter(h.getHoraInicio())) &&
-                                 (horaFinCita.equals(h.getHoraFin()) || horaFinCita.isBefore(h.getHoraFin())))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "El veterinario no tiene turno asignado para cubrir este horario el día " + fechaCita));
+        validarVentanaEmergencia(esEmergencia, fechaInicio);
+        String incumplimientoHorario = incumplimientoDeHorario(veterinario, fechaInicio, fechaFin, "veterinario");
+        if (!esEmergencia && incumplimientoHorario != null) {
+            throw new IllegalArgumentException(incumplimientoHorario);
         }
 
         boolean hayCruceVeterinario = citaRepository.existsOverlappingCita(veterinario.getId(), fechaInicio, fechaFin);
@@ -195,7 +160,8 @@ public class CitaServiceImpl implements CitaService {
             throw new IllegalArgumentException("El veterinario ya tiene una cita programada en ese horario");
         }
 
-        boolean hayCruceMascota = citaRepository.existsOverlappingCitaMascota(mascota.getId(), fechaInicio, fechaFin);
+        boolean hayCruceMascota = !Boolean.TRUE.equals(mascota.getDatosPendientes())
+                && citaRepository.existsOverlappingCitaMascota(mascota.getId(), fechaInicio, fechaFin);
         if (hayCruceMascota) {
             throw new IllegalArgumentException("La mascota ya tiene una cita programada en ese horario con otro veterinario");
         }
@@ -210,6 +176,7 @@ public class CitaServiceImpl implements CitaService {
         cita.setNotas(request.getNotas());
         cita.setEstado(EstadoCita.PROGRAMADA);
         cita.setEsEmergencia(esEmergencia);
+        cita.setFueraDeHorario(esEmergencia && incumplimientoHorario != null);
         
         // Atributos obligatorios en la entidad Cita
         cita.setMontoPagado(BigDecimal.ZERO);
@@ -230,8 +197,16 @@ public class CitaServiceImpl implements CitaService {
                         + " el " + cita.getFechaHoraInicio(),
                 savedCita.getBusinessTraceId(), "CITA", savedCita.getId().toString(),
                 null, EstadoCita.PROGRAMADA.name());
+        if (esEmergencia) {
+            auditLogService.logBusiness(getCitaCompanyId(savedCita), "CITA_EMERGENCIA", "Citas",
+                    "Emergencia registrada para la cita " + savedCita.getNumeroCita()
+                            + (savedCita.getFueraDeHorario() ? " fuera del horario de la clínica" : " dentro del horario de la clínica")
+                            + ". Motivo: " + savedCita.getMotivoCita(),
+                    savedCita.getBusinessTraceId(), "CITA", savedCita.getId().toString(),
+                    null, EstadoCita.PROGRAMADA.name());
+        }
 
-        boolean confirmacionPorCorreo = enviarEmailConfirmacionCita(savedCita, mascota, veterinario, servicio, company);
+        boolean confirmacionPorCorreo = enviarEmailConfirmacionCita(savedCita, mascota, veterinario, servicio, veterinario.getCompany());
 
         CitaResponse createdResponse = citaMapper.toResponse(savedCita);
         broadcastCitaEvent("CREAR_CITA", savedCita, createdResponse);
@@ -248,6 +223,10 @@ public class CitaServiceImpl implements CitaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cita no encontrada con ID: " + id));
 
         validarPermisoEmpresa(cita);
+
+        if (Boolean.TRUE.equals(cita.getMascota().getDatosPendientes())) {
+            throw new IllegalArgumentException("Vincula esta cita a un paciente registrado antes de iniciar la atención");
+        }
 
         if (cita.getEstado() == EstadoCita.EN_PROCESO) {
             if (!requiereConsultaClinica(cita)) return null;
@@ -482,7 +461,7 @@ public class CitaServiceImpl implements CitaService {
 
         validarPermisoEmpresa(cita);
 
-        if (cita.getEstado() == EstadoCita.COMPLETADA || cita.getEstado() == EstadoCita.CANCELADA) {
+        if (cita.getEstado() == EstadoCita.COMPLETADA || cita.getEstado() == EstadoCita.CANCELADA || cita.getEstado() == EstadoCita.NO_ASISTIO) {
             throw new IllegalArgumentException("No se puede cancelar una cita que ya está " + cita.getEstado());
         }
 
@@ -490,10 +469,16 @@ public class CitaServiceImpl implements CitaService {
             throw new IllegalArgumentException("No se puede cancelar una cita que ya está en proceso médico");
         }
 
-        // Regla: 2 horas antes para apoderado, 1 hora para personal administrativo
-        int hoursLimit = SecurityUtils.getCurrentRolePurpose() == veterinaria.vargasvet.domain.enums.RolePurpose.CLIENT_PORTAL ? 2 : 1;
-        if (veterinaria.vargasvet.util.AppClock.now().isAfter(cita.getFechaHoraInicio().minusHours(hoursLimit))) {
-            throw new IllegalArgumentException("No se puede cancelar la cita faltando menos de " + hoursLimit + " horas para su inicio");
+        // Regla: el apoderado cancela hasta 2 horas antes; el personal puede cancelar en cualquier momento,
+        // pero si falta menos de 1 hora (o la hora ya pasó) debe indicar el motivo.
+        boolean desdePortal = SecurityUtils.getCurrentRolePurpose() == veterinaria.vargasvet.domain.enums.RolePurpose.CLIENT_PORTAL;
+        LocalDateTime ahora = veterinaria.vargasvet.util.AppClock.now();
+        if (desdePortal) {
+            if (ahora.isAfter(cita.getFechaHoraInicio().minusHours(2))) {
+                throw new IllegalArgumentException("No se puede cancelar la cita faltando menos de 2 horas para su inicio");
+            }
+        } else if (ahora.isAfter(cita.getFechaHoraInicio().minusHours(1)) && (motivo == null || motivo.isBlank())) {
+            throw new IllegalArgumentException("Indica el motivo de la cancelación: la cita empieza en menos de 1 hora o ya pasó su hora");
         }
 
         EstadoCita estadoAnterior = cita.getEstado();
@@ -654,7 +639,8 @@ public class CitaServiceImpl implements CitaService {
         validarFechaCitaNoPasada(fechaInicio);
         LocalDateTime fechaFin = fechaInicio.plusMinutes(duracion);
 
-        validarDisponibilidadCita(mascota, veterinario, fechaInicio, fechaFin, esEmergencia, id);
+        validarVentanaEmergencia(esEmergencia, fechaInicio);
+        boolean fueraDeHorario = validarDisponibilidadCita(mascota, veterinario, fechaInicio, fechaFin, esEmergencia, id);
 
         cita.setMascota(mascota);
         cita.setEmpleado(veterinario);
@@ -664,6 +650,7 @@ public class CitaServiceImpl implements CitaService {
         cita.setMotivoCita(request.getMotivoCita());
         cita.setNotas(request.getNotas());
         cita.setEsEmergencia(esEmergencia);
+        cita.setFueraDeHorario(fueraDeHorario);
 
         if (servicio != null) {
             cita.setServicio(servicio);
@@ -783,9 +770,12 @@ public class CitaServiceImpl implements CitaService {
         validarFechaCitaNoPasada(fechaInicio);
         LocalDateTime fechaFin = fechaInicio.plusMinutes(cita.getDuracionMinutos());
 
-        validarDisponibilidadCita(cita.getMascota(), veterinario, fechaInicio, fechaFin, Boolean.TRUE.equals(cita.getEsEmergencia()), id);
+        boolean esEmergenciaCita = Boolean.TRUE.equals(cita.getEsEmergencia());
+        validarVentanaEmergencia(esEmergenciaCita, fechaInicio);
+        boolean fueraDeHorarioNuevo = validarDisponibilidadCita(cita.getMascota(), veterinario, fechaInicio, fechaFin, esEmergenciaCita, id);
 
         // Aplicar cambios
+        cita.setFueraDeHorario(fueraDeHorarioNuevo);
         cita.setEmpleado(veterinario);
         cita.setFechaHoraInicio(fechaInicio);
         cita.setFechaHoraFin(fechaFin);
@@ -848,9 +838,10 @@ public class CitaServiceImpl implements CitaService {
         // Mantiene la misma fecha/hora - solo cambia quien atiende, no es una
         // reprogramacion. Reusa la validacion de disponibilidad para evitar choques
         // de horario del nuevo veterinario en ese mismo bloque.
-        validarDisponibilidadCita(cita.getMascota(), veterinario, cita.getFechaHoraInicio(),
+        boolean fueraDeHorarioReasignado = validarDisponibilidadCita(cita.getMascota(), veterinario, cita.getFechaHoraInicio(),
                 cita.getFechaHoraFin(), Boolean.TRUE.equals(cita.getEsEmergencia()), id);
 
+        cita.setFueraDeHorario(fueraDeHorarioReasignado);
         cita.setEmpleado(veterinario);
 
         Cita savedCita = citaRepository.save(cita);
@@ -943,41 +934,48 @@ public class CitaServiceImpl implements CitaService {
                 .stream().map(citaMapper::toResponse).toList();
     }
 
-    private void validarDisponibilidadCita(Mascota mascota, Empleado empleado, LocalDateTime fechaInicio,
-                                           LocalDateTime fechaFin, boolean esEmergencia, Long citaIdExcluida) {
-        DiaSemana diaSemana = toDiaSemana(fechaInicio.getDayOfWeek());
+    private static final int VENTANA_EMERGENCIA_MINUTOS = 30;
+
+    private void validarVentanaEmergencia(boolean esEmergencia, LocalDateTime fechaInicio) {
+        if (esEmergencia && fechaInicio.isAfter(veterinaria.vargasvet.util.AppClock.now().plusMinutes(VENTANA_EMERGENCIA_MINUTOS))) {
+            throw new IllegalArgumentException("Una emergencia solo puede registrarse para atención inmediata (dentro de los próximos "
+                    + VENTANA_EMERGENCIA_MINUTOS + " minutos). Para otra fecha agenda una cita normal dentro del horario");
+        }
+    }
+
+    /** Devuelve el motivo por el que el bloque queda fuera del horario de la clínica o del turno del profesional, o null si lo cubre. */
+    private String incumplimientoDeHorario(Empleado empleado, LocalDateTime fechaInicio, LocalDateTime fechaFin, String sujeto) {
+        Company company = empleado.getCompany();
+        if (company == null) return null;
         LocalDate fechaCita = fechaInicio.toLocalDate();
+        var cierre = companyExceptionRepository.findByCompanyIdAndDate(company.getId(), fechaCita);
+        if (cierre.isPresent() && Boolean.FALSE.equals(cierre.get().getIsOpen())) {
+            return "La clínica está cerrada el día " + fechaCita + " (" + cierre.get().getDescription() + ")";
+        }
+        DiaSemana diaSemana = toDiaSemana(fechaInicio.getDayOfWeek());
+        var horarioClinica = companyOperatingHourRepository.findByCompanyIdAndDiaSemana(company.getId(), diaSemana);
+        if (horarioClinica.isEmpty()) return "La clínica no atiende los días " + diaSemana;
+        CompanyOperatingHour opHour = horarioClinica.get();
+        if (Boolean.FALSE.equals(opHour.getIsOpen())) return "La clínica no abre los días " + diaSemana;
         LocalTime horaInicio = fechaInicio.toLocalTime();
         LocalTime horaFinCita = fechaFin.toLocalTime();
-        Company company = empleado.getCompany();
+        if (horaInicio.isBefore(opHour.getOpeningTime()) || horaFinCita.isAfter(opHour.getClosingTime())) {
+            return String.format("La cita (%s-%s) está fuera del horario de la clínica (%s-%s)",
+                    horaInicio, horaFinCita, opHour.getOpeningTime(), opHour.getClosingTime());
+        }
+        boolean hayTurno = empleado.getHorarios() != null && empleado.getHorarios().stream()
+                .filter(h -> h.getFecha() != null && h.getFecha().equals(fechaCita) && Boolean.TRUE.equals(h.getActivo()))
+                .anyMatch(h -> (horaInicio.equals(h.getHoraInicio()) || horaInicio.isAfter(h.getHoraInicio()))
+                        && (horaFinCita.equals(h.getHoraFin()) || horaFinCita.isBefore(h.getHoraFin())));
+        if (!hayTurno) return "El " + sujeto + " no tiene turno asignado para cubrir este horario el día " + fechaCita;
+        return null;
+    }
 
-        if (!esEmergencia && company != null) {
-            companyExceptionRepository.findByCompanyIdAndDate(company.getId(), fechaCita)
-                    .ifPresent(ex -> {
-                        if (Boolean.FALSE.equals(ex.getIsOpen())) {
-                            throw new IllegalArgumentException("La clínica está cerrada el día " + fechaCita + " (" + ex.getDescription() + ")");
-                        }
-                    });
-
-            CompanyOperatingHour opHour = companyOperatingHourRepository.findByCompanyIdAndDiaSemana(company.getId(), diaSemana)
-                    .orElseThrow(() -> new IllegalArgumentException("La clínica no atiende los días " + diaSemana));
-
-            if (Boolean.FALSE.equals(opHour.getIsOpen())) {
-                throw new IllegalArgumentException("La clínica no abre los días " + diaSemana);
-            }
-
-            if (horaInicio.isBefore(opHour.getOpeningTime()) || horaFinCita.isAfter(opHour.getClosingTime())) {
-                throw new IllegalArgumentException(String.format("La cita (%s-%s) está fuera del horario de la clínica (%s-%s)",
-                        horaInicio, horaFinCita, opHour.getOpeningTime(), opHour.getClosingTime()));
-            }
-
-            empleado.getHorarios().stream()
-                    .filter(h -> h.getFecha() != null && h.getFecha().equals(fechaCita) && Boolean.TRUE.equals(h.getActivo()))
-                    .filter(h -> (horaInicio.equals(h.getHoraInicio()) || horaInicio.isAfter(h.getHoraInicio())) &&
-                                 (horaFinCita.equals(h.getHoraFin()) || horaFinCita.isBefore(h.getHoraFin())))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "El empleado no tiene turno asignado para cubrir este horario el día " + fechaCita));
+    private boolean validarDisponibilidadCita(Mascota mascota, Empleado empleado, LocalDateTime fechaInicio,
+                                           LocalDateTime fechaFin, boolean esEmergencia, Long citaIdExcluida) {
+        String incumplimiento = incumplimientoDeHorario(empleado, fechaInicio, fechaFin, "empleado");
+        if (!esEmergencia && incumplimiento != null) {
+            throw new IllegalArgumentException(incumplimiento);
         }
 
         boolean hayCruceEmpleado = citaRepository.existsOverlappingCitaExcludeSelf(empleado.getId(), fechaInicio, fechaFin, citaIdExcluida);
@@ -985,10 +983,12 @@ public class CitaServiceImpl implements CitaService {
             throw new IllegalArgumentException("El empleado ya tiene otra cita en ese horario");
         }
 
-        boolean hayCruceMascota = citaRepository.existsOverlappingCitaMascotaExcludeSelf(mascota.getId(), fechaInicio, fechaFin, citaIdExcluida);
+        boolean hayCruceMascota = !Boolean.TRUE.equals(mascota.getDatosPendientes())
+                && citaRepository.existsOverlappingCitaMascotaExcludeSelf(mascota.getId(), fechaInicio, fechaFin, citaIdExcluida);
         if (hayCruceMascota) {
             throw new IllegalArgumentException("La mascota ya tiene otra cita programada en ese horario");
         }
+        return esEmergencia && incumplimiento != null;
     }
 
     // TEMPORAL (periodo de pruebas): validación de fecha pasada desactivada. Revertir el cuerpo original cuando termine.
@@ -1048,6 +1048,52 @@ public class CitaServiceImpl implements CitaService {
         if (empleado.getCompany() == null || !empleado.getCompany().getId().equals(companyId)) {
             throw new ResourceNotFoundException("Empleado no encontrado");
         }
+    }
+
+    @Override
+    @Transactional
+    public CitaResponse vincularPaciente(Long id, Long mascotaId) {
+        Cita cita = citaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Cita no encontrada con ID: " + id));
+        validarPermisoEmpresa(cita);
+
+        if (!Boolean.TRUE.equals(cita.getMascota().getDatosPendientes())) {
+            throw new IllegalArgumentException("Esta cita ya está vinculada a un paciente registrado");
+        }
+        boolean vigente = cita.getEstado() == EstadoCita.PROGRAMADA || cita.getEstado() == EstadoCita.REPROGRAMADA
+                || cita.getEstado() == EstadoCita.CONFIRMADA || cita.getEstado() == EstadoCita.SALA_DE_ESPERA;
+        if (!vigente) {
+            throw new IllegalArgumentException("Solo se puede vincular una cita que todavía no se atendió");
+        }
+
+        Mascota destino = mascotaRepository.findById(mascotaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Mascota no encontrada con ID: " + mascotaId));
+        Integer companyCita = cita.getMascota().getApoderado().getCompany().getId();
+        if (destino.getApoderado() == null || destino.getApoderado().getCompany() == null
+                || !companyCita.equals(destino.getApoderado().getCompany().getId())) {
+            throw new IllegalArgumentException("La mascota debe pertenecer a la misma clínica de la cita");
+        }
+        if (Boolean.TRUE.equals(destino.getDatosPendientes())) {
+            throw new IllegalArgumentException("Selecciona una mascota ya registrada");
+        }
+        petOwnershipService.assertOperable(destino);
+        if (citaRepository.existsOverlappingCitaMascotaExcludeSelf(destino.getId(), cita.getFechaHoraInicio(), cita.getFechaHoraFin(), cita.getId())) {
+            throw new IllegalArgumentException("La mascota ya tiene otra cita programada en ese horario");
+        }
+
+        cita.setMascota(destino);
+        cita.setReservaNombreMascota(null);
+        cita.setReservaNombreContacto(null);
+        cita.setReservaTelefono(null);
+        Cita guardada = citaRepository.save(cita);
+
+        auditLogService.logBusiness(companyCita, "VINCULAR_PACIENTE_CITA", "Citas",
+                "La cita " + guardada.getNumeroCita() + " se vinculó a la mascota ID " + destino.getId(),
+                guardada.getBusinessTraceId(), "CITA", guardada.getId().toString(), null, destino.getId().toString());
+
+        CitaResponse response = citaMapper.toResponse(guardada);
+        broadcastCitaEvent("ACTUALIZAR_CITA", guardada, response);
+        return response;
     }
 
     private void validarPermisoEmpresa(Cita cita) {

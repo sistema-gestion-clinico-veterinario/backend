@@ -51,7 +51,7 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     @Transactional
-    public void registrarIngresoPorCita(Cita cita, Integer companyId, BigDecimal monto, MetodoPago metodoPago) {
+    public void registrarIngresoPorCita(Cita cita, Integer companyId, BigDecimal monto, MetodoPago metodoPago, Long purchaseId) {
         if (companyId == null || monto == null || monto.compareTo(BigDecimal.ZERO) <= 0) {
             return;
         }
@@ -63,6 +63,7 @@ public class CajaServiceImpl implements CajaService {
         m.setMonto(monto);
         m.setMetodoPago(metodoPago);
         m.setCitaId(cita.getId());
+        m.setPurchaseId(purchaseId);
         m.setDescripcion("Pago " + cita.getNumeroCita() + " - " + cita.getMascota().getNombreCompleto());
         m.setRegistradoPor(SecurityUtils.getCurrentUserEmail());
         m.setCompanyId(companyId);
@@ -75,7 +76,7 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     @Transactional
-    public void registrarIngresoPorVentaLibre(Integer companyId, BigDecimal monto, MetodoPago metodoPago, String descripcion) {
+    public void registrarIngresoPorVentaLibre(Integer companyId, BigDecimal monto, MetodoPago metodoPago, String descripcion, Long purchaseId) {
         if (companyId == null || monto == null || monto.compareTo(BigDecimal.ZERO) <= 0) {
             return;
         }
@@ -87,6 +88,7 @@ public class CajaServiceImpl implements CajaService {
         m.setMonto(monto);
         m.setMetodoPago(metodoPago);
         m.setCitaId(null);
+        m.setPurchaseId(purchaseId);
         m.setDescripcion(descripcion);
         m.setRegistradoPor(SecurityUtils.getCurrentUserEmail());
         m.setCompanyId(companyId);

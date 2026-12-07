@@ -105,6 +105,7 @@ class UserManagementTenantIsolationUnitTest {
                         null);
         veterinaria.vargasvet.dto.request.ApoderadoRequest request = new veterinaria.vargasvet.dto.request.ApoderadoRequest();
         request.setEmail("cliente@example.test");
+        request.setFechaNacimiento(java.time.LocalDate.of(1990, 5, 1));
 
         assertThrows(IllegalStateException.class, () -> apoderadoService.registerApoderado(request));
 

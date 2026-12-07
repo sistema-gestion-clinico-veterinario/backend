@@ -107,7 +107,7 @@ class AlmacenamientoDeContrasenasIntegrationTest {
                         .content("{\"nombre\":\"Nuevo\",\"apellido\":\"Cliente\",\"tipoDocumento\":\"DNI\",\"numeroDocumento\":\"31000001\","
                                 + "\"email\":\"nuevo.clave@tkw.test\",\"username\":\"nuevo.clave\",\"telefono\":\"922222222\","
                                 + "\"direccion\":\"Calle Nueva 1\",\"roleIds\":[" + rolCliente + "],\"avisoInformado\":true,"
-                                + "\"genero\":\"MASCULINO\",\"companyId\":" + clinica.companyId() + "}"))
+                                + "\"genero\":\"MASCULINO\",\"fechaNacimiento\":\"1990-05-01\",\"companyId\":" + clinica.companyId() + "}"))
                 .andReturn();
 
         assertThat(alta.getResponse().getStatus()).as(alta.getResponse().getContentAsString()).isBetween(200, 201);

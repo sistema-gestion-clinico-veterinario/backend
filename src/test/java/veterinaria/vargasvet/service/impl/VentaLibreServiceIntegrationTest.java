@@ -212,6 +212,68 @@ class VentaLibreServiceIntegrationTest {
         assertThat(todas).isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("Consulta una venta con sus productos y no deja ver la de otra empresa")
+    void consultaUnaVentaConSusProductosYNoLaDeOtraEmpresa() {
+        Company company = crearCompany();
+        Company otra = crearCompany();
+        Producto producto = crearProducto(company, "Cepillo", "12.50", 10);
+        setCompanyContext(company.getId());
+        VentaLibreResponse registrada = ventaLibreService.registrar(ventaDe(company, producto));
+        entityManager.flush();
+        entityManager.clear();
+
+        VentaLibreResponse consultada = ventaLibreService.obtenerPorId(registrada.getId());
+
+        assertThat(consultada.getNumeroVenta()).isEqualTo(registrada.getNumeroVenta());
+        assertThat(consultada.getItems()).hasSize(1);
+        assertThat(consultada.getItems().get(0).getProductoNombre()).isEqualTo("Cepillo");
+        assertThat(consultada.getTotal()).isEqualByComparingTo("12.50");
+        assertThat(consultada.getCambio()).isEqualByComparingTo("87.50");
+
+        setCompanyContext(otra.getId());
+        assertThatThrownBy(() -> ventaLibreService.obtenerPorId(registrada.getId()))
+                .isInstanceOf(veterinaria.vargasvet.exception.ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("Lista las ventas de la empresa, las más recientes primero y sin el detalle de productos")
+    void listaLasVentasDeLaEmpresaSinDetalle() {
+        Company company = crearCompany();
+        Company otra = crearCompany();
+        Producto producto = crearProducto(company, "Peine", "8.00", 10);
+        setCompanyContext(company.getId());
+        VentaLibreResponse primera = ventaLibreService.registrar(ventaDe(company, producto));
+        VentaLibreResponse segunda = ventaLibreService.registrar(ventaDe(company, producto));
+        Producto ajeno = crearProducto(otra, "Ajeno", "8.00", 10);
+        setCompanyContext(otra.getId());
+        ventaLibreService.registrar(ventaDe(otra, ajeno));
+        setCompanyContext(company.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        var pagina = ventaLibreService.listar(null, null, null, 0, 10);
+
+        assertThat(pagina.getTotalElements()).isEqualTo(2);
+        assertThat(pagina.getContent()).extracting(VentaLibreResponse::getId).containsExactly(segunda.getId(), primera.getId());
+        assertThat(pagina.getContent()).allSatisfy(venta -> assertThat(venta.getItems()).isNull());
+        assertThat(ventaLibreService.listar(null, java.time.LocalDate.now().plusDays(1), null, 0, 10).getTotalElements()).isZero();
+    }
+
+    @Test
+    @DisplayName("Encuentra una venta por su número dentro de la empresa")
+    void encuentraLaVentaPorSuNumeroSoloEnSuEmpresa() {
+        Company company = crearCompany();
+        Company otra = crearCompany();
+        Producto producto = crearProducto(company, "Arnés", "40.00", 10);
+        setCompanyContext(company.getId());
+        VentaLibreResponse registrada = ventaLibreService.registrar(ventaDe(company, producto));
+        entityManager.flush();
+
+        assertThat(purchaseRepository.findByNumeroVentaAndCompanyId(registrada.getNumeroVenta(), company.getId())).isPresent();
+        assertThat(purchaseRepository.findByNumeroVentaAndCompanyId(registrada.getNumeroVenta(), otra.getId())).isEmpty();
+    }
+
     private long ventasRegistradas(Integer companyId, LocalDateTime desde, LocalDateTime hasta, Integer registradoPorUsuarioId) {
         return purchaseRepository.resumirVentas(companyId, TipoPurchase.TIENDA, PaymentStatus.PAID,
                         desde, hasta, registradoPorUsuarioId, null).stream()

@@ -35,6 +35,10 @@ public class CitaResponse {
     private String notas;
     private Long consultaId;
     private Boolean esEmergencia;
+    private Boolean fueraDeHorario;
+    private Boolean datosPendientes;
+    private String reservaNombreContacto;
+    private String reservaTelefono;
     private BigDecimal totalServicio;
     private BigDecimal montoPagado;
     private Integer companyId;

@@ -16,6 +16,8 @@ import veterinaria.vargasvet.dto.request.ReceiptResultRequest;
 import veterinaria.vargasvet.dto.response.PagoListResponse;
 import veterinaria.vargasvet.dto.response.PagoResponse;
 import veterinaria.vargasvet.security.AccesoValidator;
+import veterinaria.vargasvet.dto.response.ComprobanteOperacionResponse;
+import veterinaria.vargasvet.service.ComprobanteOperacionService;
 import veterinaria.vargasvet.service.PagoService;
 
 import java.time.LocalDate;
@@ -27,6 +29,7 @@ public class PagoController {
 
     private final PagoService pagoService;
     private final AccesoValidator accesoValidator;
+    private final ComprobanteOperacionService comprobanteOperacionService;
 
     @PostMapping
     @PreAuthorize("@accesoValidator.can('VISTA_PAGOS', 'ESCRIBIR')")
@@ -45,6 +48,13 @@ public class PagoController {
             @Valid @RequestBody ReceiptResultRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Estado del comprobante actualizado",
                 pagoService.reportarComprobante(pagoId, request)));
+    }
+
+    @GetMapping("/{pagoId}/comprobante")
+    @PreAuthorize("@accesoValidator.can('VISTA_PAGOS', 'LEER') or @accesoValidator.can('VISTA_CAJA', 'LEER')")
+    public ResponseEntity<ApiResponse<ComprobanteOperacionResponse>> comprobante(@PathVariable Long pagoId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Comprobante recuperado con éxito",
+                comprobanteOperacionService.porPago(pagoId)));
     }
 
     @GetMapping("/appointment/{appointmentId}")

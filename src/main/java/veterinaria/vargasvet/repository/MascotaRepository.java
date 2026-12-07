@@ -52,7 +52,7 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
            "m.createdAt AS creadoEn, " +
            "(SELECT MAX(c.fechaHoraInicio) FROM Cita c WHERE c.mascota = m AND c.estado = 'COMPLETADA' AND c.eliminada = false) AS ultimaVisita " +
            "FROM Mascota m JOIN m.apoderado a JOIN a.user u " +
-           "WHERE a.company.id = :companyId AND m.activo = true AND NOT EXISTS (" +
+           "WHERE a.company.id = :companyId AND m.datosPendientes = false AND m.activo = true AND NOT EXISTS (" +
            "SELECT 1 FROM Cita v WHERE v.mascota = m AND v.estado = 'COMPLETADA' AND v.eliminada = false " +
            "AND v.fechaHoraInicio >= :umbral)")
     List<PacienteInactivoFila> findInactivasParaReporte(@Param("companyId") Integer companyId,
@@ -67,7 +67,7 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
      */
     @Query(
         value = "SELECT m FROM Mascota m JOIN FETCH m.apoderado a JOIN FETCH a.user " +
-            "WHERE a.company.id = :companyId AND m.activo = true " +
+            "WHERE a.company.id = :companyId AND m.activo = true AND m.datosPendientes = false " +
             "AND (CAST(:veterinarioId AS long) IS NULL OR EXISTS (" +
             "  SELECT 1 FROM Cita own_c WHERE own_c.mascota = m " +
             "  AND own_c.empleado.id = :veterinarioId AND own_c.estado = 'COMPLETADA' " +
@@ -82,7 +82,7 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
             "  m.createdAt" +
             ") ASC",
         countQuery = "SELECT COUNT(m) FROM Mascota m " +
-            "WHERE m.apoderado.company.id = :companyId AND m.activo = true " +
+            "WHERE m.apoderado.company.id = :companyId AND m.activo = true AND m.datosPendientes = false " +
             "AND (CAST(:veterinarioId AS long) IS NULL OR EXISTS (" +
             "  SELECT 1 FROM Cita own_c WHERE own_c.mascota = m " +
             "  AND own_c.empleado.id = :veterinarioId AND own_c.estado = 'COMPLETADA' " +
@@ -125,6 +125,7 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
 
     @Query(value = "SELECT m FROM Mascota m JOIN FETCH m.apoderado a JOIN FETCH a.user u " +
                    "WHERE a.company.id = :companyId " +
+                   "AND m.datosPendientes = false " +
                    "AND (CAST(:nombre AS text) IS NULL OR LOWER(m.nombreCompleto) LIKE LOWER(CONCAT('%', CAST(:nombre AS text), '%'))) " +
                    "AND (:especie IS NULL OR m.especie = :especie) " +
                    "AND (:activo IS NULL OR m.activo = :activo) " +
@@ -133,6 +134,7 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
                    "ORDER BY m.nombreCompleto ASC",
            countQuery = "SELECT COUNT(m) FROM Mascota m JOIN m.apoderado a JOIN a.user u " +
                         "WHERE a.company.id = :companyId " +
+                        "AND m.datosPendientes = false " +
                         "AND (CAST(:nombre AS text) IS NULL OR LOWER(m.nombreCompleto) LIKE LOWER(CONCAT('%', CAST(:nombre AS text), '%'))) " +
                         "AND (:especie IS NULL OR m.especie = :especie) " +
                         "AND (:activo IS NULL OR m.activo = :activo) " +
@@ -155,11 +157,13 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
 
     @Query("SELECT m.id AS id, m.nombreCompleto AS nombreCompleto, m.especie AS especie, r.nombre AS raza " +
            "FROM Mascota m JOIN m.apoderado a LEFT JOIN m.raza r " +
-           "WHERE a.company.id = :companyId ORDER BY m.nombreCompleto ASC, m.id ASC")
+           "WHERE a.company.id = :companyId AND m.datosPendientes = false ORDER BY m.nombreCompleto ASC, m.id ASC")
     List<MascotaDelPanel> primerasPorNombre(@Param("companyId") Integer companyId, Pageable pageable);
 
-    @Query("SELECT COUNT(m) FROM Mascota m WHERE m.apoderado.company.id = :companyId")
+    @Query("SELECT COUNT(m) FROM Mascota m WHERE m.apoderado.company.id = :companyId AND m.datosPendientes = false")
     long countByCompanyId(@Param("companyId") Integer companyId);
+
+    Optional<Mascota> findFirstByApoderado_IdAndDatosPendientesTrue(Long apoderadoId);
 
     Optional<Mascota> findByUuid(String uuid);
 
@@ -179,12 +183,12 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
 
     @Query("SELECT m.especie, COUNT(m) FROM Mascota m " +
            "JOIN m.apoderado a " +
-           "WHERE a.company.id = :companyId AND m.activo = true " +
+           "WHERE a.company.id = :companyId AND m.activo = true AND m.datosPendientes = false " +
            "GROUP BY m.especie")
     List<Object[]> countByEspecie(@Param("companyId") Integer companyId);
 
     @Query("SELECT m.fechaNacimiento FROM Mascota m " +
            "JOIN m.apoderado a " +
-           "WHERE a.company.id = :companyId AND m.activo = true AND m.fechaNacimiento IS NOT NULL")
+           "WHERE a.company.id = :companyId AND m.activo = true AND m.datosPendientes = false AND m.fechaNacimiento IS NOT NULL")
     List<java.time.LocalDate> findFechasNacimientoByCompany(@Param("companyId") Integer companyId);
 }

@@ -85,6 +85,18 @@ public class Cita {
     @Column(name = "es_emergencia")
     private Boolean esEmergencia = false;
 
+    @Column(name = "fuera_de_horario", nullable = false, columnDefinition = "boolean default false")
+    private Boolean fueraDeHorario = false;
+
+    @Column(name = "reserva_nombre_mascota", length = 80)
+    private String reservaNombreMascota;
+
+    @Column(name = "reserva_nombre_contacto", length = 120)
+    private String reservaNombreContacto;
+
+    @Column(name = "reserva_telefono", length = 20)
+    private String reservaTelefono;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creado_por_user_id")
     private Usuario creadoPor;

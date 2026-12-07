@@ -15,17 +15,21 @@ import java.time.LocalDateTime;
 @Repository
 public interface ApoderadoRepository extends JpaRepository<Apoderado, Long> {
 
+    java.util.Optional<Apoderado> findFirstByCompany_IdAndDatosPendientesTrue(Integer companyId);
+
     @Query("SELECT a FROM Apoderado a WHERE a.id = :id AND a.company.id = :companyId")
     java.util.Optional<Apoderado> findByIdAndCompanyId(@Param("id") Long id,
                                                         @Param("companyId") Integer companyId);
 
     @Query(value = "SELECT a FROM Apoderado a JOIN a.user u " +
                    "WHERE a.company.id = :companyId " +
+                   "AND a.datosPendientes = false " +
                    "AND (:nombre IS NULL OR LOWER(CAST(CONCAT(u.nombre, ' ', u.apellido) AS text)) LIKE LOWER(CAST(CONCAT('%', REPLACE(CAST(:nombre AS text), ' ', '%'), '%') AS text))) " +
                    "AND (:numeroDocumento IS NULL OR a.numeroDocumento LIKE CAST(CONCAT('%', :numeroDocumento, '%') AS text)) " +
                    "ORDER BY u.apellido ASC, u.nombre ASC",
            countQuery = "SELECT COUNT(a) FROM Apoderado a JOIN a.user u " +
                         "WHERE a.company.id = :companyId " +
+                        "AND a.datosPendientes = false " +
                         "AND (:nombre IS NULL OR LOWER(CAST(CONCAT(u.nombre, ' ', u.apellido) AS text)) LIKE LOWER(CAST(CONCAT('%', REPLACE(CAST(:nombre AS text), ' ', '%'), '%') AS text))) " +
                         "AND (:numeroDocumento IS NULL OR a.numeroDocumento LIKE CAST(CONCAT('%', :numeroDocumento, '%') AS text))")
     Page<Apoderado> buscar(@Param("companyId") Integer companyId,

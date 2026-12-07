@@ -32,6 +32,8 @@ public interface CitaService {
             LocalDate fechaHasta,
             Long veterinarioId);
     CitaResponse cancelarCita(Long id, String motivo);
+
+    CitaResponse vincularPaciente(Long id, Long mascotaId);
     CitaResponse marcarNoAsistio(Long id);
     CitaResponse marcarLlegada(Long id);
     void eliminarCita(Long id);

@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import veterinaria.vargasvet.domain.entity.Apoderado;
 import veterinaria.vargasvet.domain.entity.Cita;
 import veterinaria.vargasvet.domain.entity.Company;
+import veterinaria.vargasvet.domain.entity.DetalleCuentaCita;
 import veterinaria.vargasvet.domain.entity.Mascota;
 import veterinaria.vargasvet.domain.entity.Producto;
 import veterinaria.vargasvet.domain.entity.Usuario;
@@ -37,6 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -195,7 +197,99 @@ class CuentaCitaEspecieProductoUnitTest {
                 eq("Cuenta de cita"), contains("Tratamiento excepcional"));
     }
 
+    @Test
+    void agregarElMismoProductoSumaLaCantidadEnLaLineaExistenteYDescuentaSoloLoNuevo() {
+        autenticar(COMPANY_ID, "ROLE_ADMIN");
+        prepararCita(EspecieMascota.PERRO);
+        prepararProducto(producto(TipoAplicacionProducto.USO_GENERAL, Set.of()));
+        DetalleCuentaCita linea = lineaDeProducto(2, "25.00");
+        when(detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(CITA_ID)).thenReturn(List.of(linea));
+
+        service.agregarDetalle(CITA_ID, request());
+
+        assertEquals(3, linea.getCantidad());
+        assertEquals(new BigDecimal("75.00"), linea.getSubtotal());
+        verify(detalleRepository, never()).saveAndFlush(any());
+        verify(detalleRepository).save(linea);
+        verify(inventarioStockService).descontar(any(Producto.class), eq(1), eq("CUENTA_CITA_DETALLE"), eq(50L));
+    }
+
+    @Test
+    void elMismoProductoConOtroPrecioSeAgregaComoLineaAparte() {
+        autenticar(COMPANY_ID, "ROLE_ADMIN");
+        prepararCita(EspecieMascota.PERRO);
+        prepararProducto(producto(TipoAplicacionProducto.USO_GENERAL, Set.of()));
+        prepararStockYGuardadoExitoso();
+        DetalleCuentaCita linea = lineaDeProducto(2, "20.00");
+        when(detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(CITA_ID)).thenReturn(List.of(linea));
+
+        service.agregarDetalle(CITA_ID, request());
+
+        assertEquals(2, linea.getCantidad());
+        verify(detalleRepository).saveAndFlush(any());
+    }
+
+    @Test
+    void unConceptoSinProductoOElServicioBaseNoSeFusionanConElProducto() {
+        autenticar(COMPANY_ID, "ROLE_ADMIN");
+        prepararCita(EspecieMascota.PERRO);
+        prepararProducto(producto(TipoAplicacionProducto.USO_GENERAL, Set.of()));
+        prepararStockYGuardadoExitoso();
+        DetalleCuentaCita manual = lineaDeProducto(1, "25.00");
+        manual.setProducto(null);
+        DetalleCuentaCita base = lineaDeProducto(1, "25.00");
+        base.setEsServicioBase(true);
+        when(detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(CITA_ID)).thenReturn(List.of(manual, base));
+
+        service.agregarDetalle(CITA_ID, request());
+
+        assertEquals(1, manual.getCantidad());
+        assertEquals(1, base.getCantidad());
+        verify(detalleRepository).saveAndFlush(any());
+    }
+
+    @Test
+    void sumarMasDeLaCantidadMaximaSeRechazaSinDescontarStock() {
+        autenticar(COMPANY_ID, "ROLE_ADMIN");
+        prepararCita(EspecieMascota.PERRO);
+        prepararProducto(producto(TipoAplicacionProducto.USO_GENERAL, Set.of()));
+        DetalleCuentaCita linea = lineaDeProducto(999, "25.00");
+        when(detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(CITA_ID)).thenReturn(List.of(linea));
+
+        assertThrows(IllegalArgumentException.class, () -> service.agregarDetalle(CITA_ID, request()));
+
+        assertEquals(999, linea.getCantidad());
+        verify(inventarioStockService, never()).descontar(any(Producto.class), anyInt(), anyString(), anyLong());
+    }
+
+    @Test
+    void sumarAUnaLineaYaAutorizadaPorEspecieNoPideJustificacionOtraVez() {
+        autenticar(COMPANY_ID, "ROLE_VETERINARIO");
+        prepararCita(EspecieMascota.REPTIL);
+        prepararProducto(producto(TipoAplicacionProducto.ESPECIES_ESPECIFICAS, Set.of(EspecieMascota.PERRO)));
+        DetalleCuentaCita linea = lineaDeProducto(1, "25.00");
+        when(detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(CITA_ID)).thenReturn(List.of(linea));
+
+        assertDoesNotThrow(() -> service.agregarDetalle(CITA_ID, request()));
+
+        assertEquals(2, linea.getCantidad());
+        verify(auditLogService, never()).log(anyInt(), anyString(), anyString(), anyString());
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private DetalleCuentaCita lineaDeProducto(int cantidad, String precio) {
+        DetalleCuentaCita linea = new DetalleCuentaCita();
+        linea.setId(50L);
+        linea.setTipo(TipoDetalleCuenta.MEDICAMENTO);
+        linea.setDescripcion("Antiparasitario");
+        linea.setCantidad(cantidad);
+        linea.setPrecioUnitario(new BigDecimal(precio));
+        linea.setSubtotal(new BigDecimal(precio).multiply(BigDecimal.valueOf(cantidad)));
+        linea.setEsServicioBase(false);
+        linea.setProducto(producto(TipoAplicacionProducto.USO_GENERAL, Set.of()));
+        return linea;
+    }
 
     private DetalleCuentaRequest request() {
         DetalleCuentaRequest request = new DetalleCuentaRequest();

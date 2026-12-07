@@ -31,6 +31,12 @@ public class Apoderado {
     @JoinColumn(name = "company_id")
     private Company company;
 
+    @Column(name = "fecha_nacimiento")
+    private LocalDate fechaNacimiento;
+
+    @Column(name = "datos_pendientes", nullable = false, columnDefinition = "boolean default false")
+    private Boolean datosPendientes = false;
+
     @Column(name = "fecha_ingreso")
     private LocalDate fechaIngreso;
 

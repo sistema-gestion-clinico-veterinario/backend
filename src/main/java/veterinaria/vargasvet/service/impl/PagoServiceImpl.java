@@ -132,7 +132,7 @@ public class PagoServiceImpl implements PagoService {
                 cita.getBusinessTraceId(), "PAGO", savedPago.getId().toString(),
                 "PENDIENTE", estado.name());
 
-        cajaService.registrarIngresoPorCita(cita, companyId, montoAplicado, request.getMetodoPago());
+        cajaService.registrarIngresoPorCita(cita, companyId, montoAplicado, request.getMetodoPago(), savedPago.getId());
 
         return toResponse(savedPago, cambio);
     }
@@ -188,6 +188,17 @@ public class PagoServiceImpl implements PagoService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PagoResponse obtenerPorId(Long pagoId) {
+        Purchase pago = (SecurityUtils.isSuperAdmin()
+                ? purchaseRepository.findById(pagoId)
+                : purchaseRepository.findByIdAndCompanyId(pagoId, SecurityUtils.getCurrentCompanyId()))
+                .filter(p -> p.getTipoPurchase() == TipoPurchase.SERVICIO_CITA)
+                .orElseThrow(() -> new ResourceNotFoundException("Pago no encontrado"));
+        return toResponse(pago, calculateChange(pago));
+    }
+
+    @Override
     @Transactional
     public Page<PagoListResponse> listarTodos(int page, int size, Integer companyId) {
         PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
@@ -240,6 +251,7 @@ public class PagoServiceImpl implements PagoService {
         r.setMontoRecibido(p.getMontoRecibido());
         r.setFechaPago(p.getCreatedAt());
         r.setEstado(p.getPaymentStatus());
+        r.setReceiptStatus(p.getReceiptStatus());
 
         BigDecimal cambio = null;
         if (p.getMontoRecibido() != null && p.getTotal() != null
@@ -371,6 +383,7 @@ public class PagoServiceImpl implements PagoService {
         r.setMontoRecibido(p.getMontoRecibido());
         r.setFechaPago(p.getCreatedAt());
         r.setEstado(p.getPaymentStatus());
+        r.setReceiptStatus(p.getReceiptStatus());
 
         BigDecimal cambio = null;
         if (p.getMontoRecibido() != null && p.getTotal() != null

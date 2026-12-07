@@ -92,6 +92,16 @@ public class CuentaCitaServiceImpl implements CuentaCitaService {
             throw new IllegalArgumentException("El precio unitario supera el máximo permitido");
         }
 
+        Producto producto = request.getProductoId() == null ? null
+                : obtenerProductoDeLaEmpresa(request.getProductoId(), getCompanyId(cita));
+        if (producto != null) {
+            DetalleCuentaCita existente = lineaDelMismoProducto(citaId, producto, request.getTipo(), precio);
+            if (existente != null) {
+                return sumarCantidad(cita, existente, request.getCantidad());
+            }
+            validarAplicacionPorEspecie(cita, producto, request.getJustificacionUsoExcepcional());
+        }
+
         DetalleCuentaCita detalle = new DetalleCuentaCita();
         detalle.setCita(cita);
         detalle.setTipo(request.getTipo());
@@ -101,12 +111,7 @@ public class CuentaCitaServiceImpl implements CuentaCitaService {
         detalle.setSubtotal(precio.multiply(BigDecimal.valueOf(request.getCantidad())).setScale(2, RoundingMode.HALF_UP));
         detalle.setEsServicioBase(false);
         detalle.setRegistradoPor(SecurityUtils.getCurrentUserEmail());
-
-        if (request.getProductoId() != null) {
-            Producto producto = obtenerProductoDeLaEmpresa(request.getProductoId(), getCompanyId(cita));
-            validarAplicacionPorEspecie(cita, producto, request.getJustificacionUsoExcepcional());
-            detalle.setProducto(producto);
-        }
+        detalle.setProducto(producto);
 
         detalle = detalleRepository.saveAndFlush(detalle);
         if (detalle.getProducto() != null) {
@@ -117,6 +122,31 @@ public class CuentaCitaServiceImpl implements CuentaCitaService {
         recalcularTotal(cita);
         return map(cita, detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(citaId));
     }
+
+    private DetalleCuentaCita lineaDelMismoProducto(Long citaId, Producto producto, TipoDetalleCuenta tipo, BigDecimal precio) {
+        return detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(citaId).stream()
+                .filter(d -> !Boolean.TRUE.equals(d.getEsServicioBase()))
+                .filter(d -> d.getProducto() != null && producto.getId().equals(d.getProducto().getId()))
+                .filter(d -> d.getTipo() == tipo)
+                .filter(d -> d.getPrecioUnitario().compareTo(precio) == 0)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private CuentaCitaResponse sumarCantidad(Cita cita, DetalleCuentaCita existente, int adicional) {
+        int nueva = existente.getCantidad() + adicional;
+        if (nueva > MAX_CANTIDAD_POR_CONCEPTO) {
+            throw new IllegalArgumentException("La cantidad máxima por concepto es " + MAX_CANTIDAD_POR_CONCEPTO);
+        }
+        inventarioStockService.descontar(existente.getProducto(), adicional, "CUENTA_CITA_DETALLE", existente.getId());
+        existente.setCantidad(nueva);
+        existente.setSubtotal(existente.getPrecioUnitario().multiply(BigDecimal.valueOf(nueva)).setScale(2, RoundingMode.HALF_UP));
+        detalleRepository.save(existente);
+        recalcularTotal(cita);
+        return map(cita, detalleRepository.findByCitaIdOrderByCreatedAtAscIdAsc(cita.getId()));
+    }
+
+    private static final int MAX_CANTIDAD_POR_CONCEPTO = 999;
 
     private Producto obtenerProductoDeLaEmpresa(Long productoId, Integer companyId) {
         Producto producto = productoRepository.findById(productoId)

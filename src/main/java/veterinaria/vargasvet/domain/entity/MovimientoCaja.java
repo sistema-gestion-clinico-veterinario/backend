@@ -51,6 +51,9 @@ public class MovimientoCaja {
     @Column(name = "sesion_caja_id")
     private Long sesionCajaId;
 
+    @Column(name = "purchase_id")
+    private Long purchaseId;
+
     @PrePersist
     protected void onCreate() {
         if (fecha == null) fecha = veterinaria.vargasvet.util.AppClock.now();

@@ -171,7 +171,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-01] Agendar una cita válida persiste una sola cita programada")
     void agendarCitaValidaPersisteCitaProgramada() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         citaRepository.delete(plantilla);
         citaRepository.flush();
 
@@ -203,7 +203,7 @@ class CitaServiceIntegrationTest {
         Cita cita = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
         cita.setEsEmergencia(true);
         citaRepository.saveAndFlush(cita);
-        LocalDateTime nuevaFecha = LocalDateTime.now().plusDays(4).withSecond(0).withNano(0);
+        LocalDateTime nuevaFecha = LocalDateTime.now().plusMinutes(10).withSecond(0).withNano(0);
 
         citaService.reprogramarCita(cita.getId(), reprogramacion(cita, nuevaFecha));
 
@@ -221,7 +221,7 @@ class CitaServiceIntegrationTest {
 
         citaService.reprogramarCita(
                 cita.getId(),
-                reprogramacion(cita, LocalDateTime.now().plusDays(4).withSecond(0).withNano(0))
+                reprogramacion(cita, LocalDateTime.now().plusMinutes(10).withSecond(0).withNano(0))
         );
 
         assertThat(citaRepository.findById(cita.getId()).orElseThrow().getEstado())
@@ -237,6 +237,174 @@ class CitaServiceIntegrationTest {
 
         assertThat(citaRepository.findById(cita.getId()).orElseThrow().getEstado())
                 .isEqualTo(EstadoCita.CANCELADA);
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-EMG-01] Una emergencia para otra fecha que no sea la atención inmediata es rechazada")
+    void emergenciaParaFechaLejanaEsRechazada() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        citaRepository.delete(plantilla);
+        citaRepository.flush();
+
+        assertThatThrownBy(() -> citaService.createCita(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("atención inmediata");
+        assertThat(citaRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-EMG-02] Una emergencia fuera del horario queda marcada como fuera de horario")
+    void emergenciaFueraDeHorarioQuedaMarcada() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
+        citaRepository.delete(plantilla);
+        citaRepository.flush();
+
+        citaService.createCita(request);
+
+        assertThat(citaRepository.findAll()).singleElement()
+                .satisfies(c -> assertThat(c.getFueraDeHorario()).isTrue());
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-RES-01] Una reserva rápida guarda lo conocido y usa el paciente por registrar de la clínica")
+    void reservaRapidaGuardaLoConocidoSinCrearClienteNuevo() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        var request = reserva(plantilla, plantilla.getEmpleado(), LocalDateTime.now().plusMinutes(10));
+        request.setNombreMascota("Firulais");
+        request.setNombreContacto("Rosa Quispe");
+        request.setTelefono("987654321");
+
+        servicioReserva().reservar(request);
+
+        Cita reservada = citaRepository.findAll().stream()
+                .filter(c -> Boolean.TRUE.equals(c.getMascota().getDatosPendientes())).findFirst().orElseThrow();
+        assertThat(reservada.getReservaNombreMascota()).isEqualTo("Firulais");
+        assertThat(reservada.getReservaNombreContacto()).isEqualTo("Rosa Quispe");
+        assertThat(reservada.getReservaTelefono()).isEqualTo("987654321");
+        assertThat(reservada.getEstado()).isEqualTo(EstadoCita.PROGRAMADA);
+        assertThat(apoderadoRepository.findAll().stream().filter(a -> Boolean.TRUE.equals(a.getDatosPendientes()))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-RES-02] Dos reservas rápidas a la misma hora con distintos veterinarios reutilizan el mismo paciente por registrar")
+    void dosReservasRapidasSimultaneasConDistintosVeterinarios() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        Company company = plantilla.getEmpleado().getUser().getCompany();
+        Empleado otro = new Empleado();
+        otro.setUser(usuario("vet2", company));
+        otro.setCompany(company);
+        otro.setTipoDocumentoIdentidad(TipoDocumentoIdentidad.DNI);
+        otro.setNumeroDocumentoIdentidad(uniqueDigits(8));
+        otro.setGenero(Genero.FEMENINO);
+        otro.setEstado(true);
+        otro = empleadoRepository.saveAndFlush(otro);
+        LocalDateTime hora = LocalDateTime.now().plusMinutes(10);
+
+        servicioReserva().reservar(reserva(plantilla, plantilla.getEmpleado(), hora));
+        servicioReserva().reservar(reserva(plantilla, otro, hora));
+
+        assertThat(citaRepository.findAll().stream().filter(c -> Boolean.TRUE.equals(c.getMascota().getDatosPendientes()))).hasSize(2);
+        assertThat(mascotaRepository.findAll().stream().filter(m -> Boolean.TRUE.equals(m.getDatosPendientes()))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-RES-03] El paciente por registrar no aparece en el listado de clientes")
+    void pacientePorRegistrarNoApareceEnElListadoDeClientes() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        servicioReserva().reservar(reserva(plantilla, plantilla.getEmpleado(), LocalDateTime.now().plusMinutes(10)));
+        Integer companyId = plantilla.getEmpleado().getCompany().getId();
+
+        var clientes = apoderadoRepository.buscar(companyId, null, null, org.springframework.data.domain.PageRequest.of(0, 20));
+
+        assertThat(clientes.getContent()).hasSize(1);
+        assertThat(clientes.getContent().getFirst().getDatosPendientes()).isFalse();
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-RES-04] Vincular una reserva a una mascota registrada reemplaza al paciente por registrar y limpia lo provisional")
+    void vincularReservaAMascotaRegistrada() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        var request = reserva(plantilla, plantilla.getEmpleado(), LocalDateTime.now().plusMinutes(10));
+        request.setNombreMascota("Firulais");
+        Long citaId = servicioReserva().reservar(request).getId();
+
+        citaService.vincularPaciente(citaId, plantilla.getMascota().getId());
+
+        Cita vinculada = citaRepository.findById(citaId).orElseThrow();
+        assertThat(vinculada.getMascota().getId()).isEqualTo(plantilla.getMascota().getId());
+        assertThat(vinculada.getReservaNombreMascota()).isNull();
+        assertThat(vinculada.getReservaTelefono()).isNull();
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-RES-05] No se puede iniciar la atención de una reserva sin vincular ni vincular una cita ya vinculada")
+    void reservaSinVincularNoSeAtiendeNiSeVinculaDosVeces() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        Long citaId = servicioReserva()
+                .reservar(reserva(plantilla, plantilla.getEmpleado(), LocalDateTime.now().plusMinutes(10))).getId();
+
+        assertThatThrownBy(() -> citaService.iniciarAtencion(citaId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Vincula esta cita");
+
+        citaService.vincularPaciente(citaId, plantilla.getMascota().getId());
+
+        assertThatThrownBy(() -> citaService.vincularPaciente(citaId, plantilla.getMascota().getId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ya está vinculada");
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-RES-06] No se vincula una reserva a una mascota de otra clínica")
+    void noVinculaReservaAMascotaDeOtraClinica() {
+        Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        Cita ajena = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
+        Long citaId = servicioReserva()
+                .reservar(reserva(plantilla, plantilla.getEmpleado(), LocalDateTime.now().plusMinutes(10))).getId();
+
+        assertThatThrownBy(() -> citaService.vincularPaciente(citaId, ajena.getMascota().getId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("misma clínica");
+    }
+
+    private veterinaria.vargasvet.service.CitaReservaRapidaService servicioReserva() {
+        when(citaMapper.toResponse(any(Cita.class))).thenAnswer(invocation -> {
+            CitaResponse respuesta = new CitaResponse();
+            respuesta.setId(((Cita) invocation.getArgument(0)).getId());
+            return respuesta;
+        });
+        var porRegistrar = new veterinaria.vargasvet.service.PacientePorRegistrarService(
+                apoderadoRepository, mascotaRepository, usuarioRepository);
+        org.springframework.test.util.ReflectionTestUtils.setField(porRegistrar, "entityManager", entityManager);
+        return new veterinaria.vargasvet.service.CitaReservaRapidaService(
+                empleadoRepository, citaRepository, citaService, citaMapper, porRegistrar, mock(AuditLogService.class));
+    }
+
+    private veterinaria.vargasvet.dto.request.ReservaRapidaRequest reserva(Cita base, Empleado veterinario, LocalDateTime inicio) {
+        var request = new veterinaria.vargasvet.dto.request.ReservaRapidaRequest();
+        request.setVeterinarioId(veterinario.getId());
+        request.setServicioId(base.getServicio().getId());
+        request.setFechaHoraInicio(inicio.withSecond(0).withNano(0));
+        request.setMotivoCita("Llamada por emergencia");
+        request.setEsEmergencia(true);
+        return request;
+    }
+
+    @Test
+    @DisplayName("[RF-CIT-CAN-01] El personal cancela con menos de 1 hora solo si indica el motivo")
+    void cancelarConMenosDeUnaHoraExigeMotivo() {
+        Cita cita = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusMinutes(20));
+
+        assertThatThrownBy(() -> citaService.cancelarCita(cita.getId(), ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("motivo");
+        assertThat(citaRepository.findById(cita.getId()).orElseThrow().getEstado()).isEqualTo(EstadoCita.PROGRAMADA);
+
+        citaService.cancelarCita(cita.getId(), "El cliente avisó que no llegará");
+
+        assertThat(citaRepository.findById(cita.getId()).orElseThrow().getEstado()).isEqualTo(EstadoCita.CANCELADA);
     }
 
     @Test
@@ -278,7 +446,7 @@ class CitaServiceIntegrationTest {
         when(contactoAvisos.telefono(any(), any())).thenReturn("912345678");
 
         CitaResponse respuesta = citaService.reprogramarCita(cita.getId(),
-                reprogramacion(cita, LocalDateTime.now().plusDays(4).withSecond(0).withNano(0)));
+                reprogramacion(cita, LocalDateTime.now().plusMinutes(10).withSecond(0).withNano(0)));
 
         assertThat(respuesta.getRequiereAvisoManual()).isTrue();
         assertThat(respuesta.getTelefonoAviso()).isEqualTo("912345678");
@@ -420,7 +588,7 @@ class CitaServiceIntegrationTest {
         CitaRequest request = transaction.execute(status -> {
             Cita plantilla = crearCita(EstadoCita.PROGRAMADA,
                     LocalDateTime.now().plusDays(3).withHour(10).withMinute(0).withSecond(0).withNano(0));
-            CitaRequest result = requestDesde(plantilla, plantilla.getFechaHoraInicio().plusDays(1));
+            CitaRequest result = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
             citaRepository.delete(plantilla);
             citaRepository.flush();
             return result;
@@ -482,7 +650,7 @@ class CitaServiceIntegrationTest {
             Object[] datos = transaction.execute(status -> {
                 Cita plantilla = crearCita(EstadoCita.PROGRAMADA,
                         LocalDateTime.now().plusDays(3).withHour(10).withMinute(0).withSecond(0).withNano(0));
-                CitaRequest request = requestDesde(plantilla, plantilla.getFechaHoraInicio().plusDays(1));
+                CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
                 Long apoderadoId = plantilla.getMascota().getApoderado().getId();
                 citaRepository.delete(plantilla);
                 citaRepository.flush();
@@ -537,7 +705,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-03] Rechaza crear una cita para una mascota inactiva sin persistirla")
     void crearCitaRechazaMascotaInactiva() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         Mascota mascota = plantilla.getMascota();
         citaRepository.delete(plantilla);
         citaRepository.flush();
@@ -554,7 +722,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-03] Rechaza crear una cita cuando el propietario está suspendido o dado de baja")
     void crearCitaRechazaPropietarioInactivo() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         Apoderado propietario = plantilla.getMascota().getApoderado();
         citaRepository.delete(plantilla);
         citaRepository.flush();
@@ -572,7 +740,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-04] Un cliente pendiente de activar sí puede tener cita, y se avisa por teléfono porque su correo no está verificado")
     void crearCitaParaClientePendienteDeActivarAvisaPorTelefono() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         Usuario propietario = plantilla.getMascota().getApoderado().getUser();
         citaRepository.delete(plantilla);
         citaRepository.flush();
@@ -590,7 +758,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-04] Con un correo verificado no se pide avisar por teléfono")
     void crearCitaConCorreoVerificadoNoPideAvisoManual() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         citaRepository.delete(plantilla);
         citaRepository.flush();
 
@@ -603,7 +771,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-03] Rechaza crear una cita cuando el empleado está inactivo")
     void crearCitaRechazaEmpleadoInactivo() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         Empleado empleado = plantilla.getEmpleado();
         citaRepository.delete(plantilla);
         citaRepository.flush();
@@ -620,7 +788,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-01][RVA-012] Rechaza crear una cita con un servicio inactivo sin persistirla")
     void crearCitaRechazaServicioInactivo() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         ServiciosVeterinarios servicio = plantilla.getServicio();
         citaRepository.delete(plantilla);
         citaRepository.flush();
@@ -638,7 +806,7 @@ class CitaServiceIntegrationTest {
     @DisplayName("[CP-RF24-01][RVA-012] Rechaza crear una cita con un servicio no disponible sin persistirla")
     void crearCitaRechazaServicioNoDisponible() {
         Cita plantilla = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().plusDays(2));
-        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(plantilla, LocalDateTime.now().plusMinutes(10));
         ServiciosVeterinarios servicio = plantilla.getServicio();
         citaRepository.delete(plantilla);
         citaRepository.flush();
@@ -699,7 +867,7 @@ class CitaServiceIntegrationTest {
     }
 
     private CitaRequest edicionConOtraMascota(Cita cita, Mascota nueva) {
-        CitaRequest request = requestDesde(cita, LocalDateTime.now().plusDays(3));
+        CitaRequest request = requestDesde(cita, LocalDateTime.now().plusMinutes(10));
         request.setMascotaId(nueva.getId());
         return request;
     }

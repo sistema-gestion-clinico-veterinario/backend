@@ -31,6 +31,7 @@ import veterinaria.vargasvet.service.EmailService;
 import veterinaria.vargasvet.service.CompanyRoleProvisioningService;
 import veterinaria.vargasvet.service.SessionSecurityService;
 import veterinaria.vargasvet.util.BusinessValidator;
+import veterinaria.vargasvet.util.MayoriaDeEdad;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -105,6 +106,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
     @Override
     @Transactional
     public UserProfileDTO registerApoderado(ApoderadoRequest dto) {
+        MayoriaDeEdad.exigirVigente(dto.getFechaNacimiento());
         dto.setEmail(dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT));
 
         Integer companyIdToUse;
@@ -212,6 +214,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         apoderado.setTipoDocumentoIdentidad(dto.getTipoDocumento());
         apoderado.setNumeroDocumento(dto.getNumeroDocumento());
         apoderado.setGenero(dto.getGenero());
+        apoderado.setFechaNacimiento(dto.getFechaNacimiento());
         apoderado.setReferencias(dto.getReferencias());
         apoderado.setObservaciones(dto.getObservaciones());
         apoderado.setEstado(true);
@@ -392,6 +395,12 @@ public class ApoderadoServiceImpl implements ApoderadoService {
             }
         }
 
+        if (dto.getFechaNacimiento() != null) {
+            MayoriaDeEdad.validar(dto.getFechaNacimiento());
+        } else if (apoderado.getFechaNacimiento() == null) {
+            throw new IllegalArgumentException(MayoriaDeEdad.MENSAJE_OBLIGATORIA);
+        }
+
         if (dto.getNombre() != null) usuario.setNombre(dto.getNombre());
         if (dto.getApellido() != null) usuario.setApellido(dto.getApellido());
         contactoService.actualizar(usuario, apoderado.getCompany(), dto.getTelefono(), dto.getDireccion());
@@ -408,6 +417,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         }
 
         if (dto.getGenero() != null) apoderado.setGenero(dto.getGenero());
+        if (dto.getFechaNacimiento() != null) apoderado.setFechaNacimiento(dto.getFechaNacimiento());
         if (dto.getTipoDocumento() != null) apoderado.setTipoDocumentoIdentidad(dto.getTipoDocumento());
         if (dto.getReferencias() != null) apoderado.setReferencias(dto.getReferencias());
         if (dto.getObservaciones() != null) apoderado.setObservaciones(dto.getObservaciones());
@@ -714,6 +724,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
                     .collect(java.util.stream.Collectors.toSet()));
 
         dto.setGenero(apoderado.getGenero());
+        dto.setFechaNacimiento(apoderado.getFechaNacimiento());
         dto.setTipoDocumento(apoderado.getTipoDocumentoIdentidad());
         dto.setReferencias(apoderado.getReferencias());
         dto.setObservaciones(apoderado.getObservaciones());
