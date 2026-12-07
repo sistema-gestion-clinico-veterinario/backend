@@ -9,6 +9,9 @@ import java.util.List;
 
 public final class AvisoPrivacidadTexto {
 
+    static final String TELEMETRIA = "Telemetría: la aplicación no recoge telemetría de uso ni de rendimiento sobre su actividad ni usa herramientas de analítica o publicidad de terceros. "
+            + "Solo se conservan los registros de auditoría y de seguridad necesarios para proteger los datos.\n";
+
     private AvisoPrivacidadTexto() {
     }
 
@@ -68,6 +71,7 @@ public final class AvisoPrivacidadTexto {
         t.append("\n4. A quién se comunican\n");
         vinetas(t, c.getDestinatarios());
         t.append("Transferencias de datos: ").append(c.getTransferencias()).append("\n");
+        t.append(TELEMETRIA);
 
         t.append("\n5. Consecuencias de proporcionar sus datos o de negarse\n");
         t.append("Si no proporciona los datos obligatorios no podremos registrarle ni atender a su mascota. ")
@@ -113,6 +117,7 @@ public final class AvisoPrivacidadTexto {
         t.append("\n4. A quién se comunican\n");
         vinetas(t, c.getDestinatarios());
         t.append("Transferencias de datos: ").append(c.getTransferencias()).append("\n");
+        t.append(TELEMETRIA);
 
         t.append("\n5. Consecuencias de proporcionar sus datos o de negarse\n");
         t.append("Si no proporciona los datos obligatorios no podremos gestionar su vínculo con la clínica ni habilitar las funciones del sistema que correspondan a su cargo.\n");
