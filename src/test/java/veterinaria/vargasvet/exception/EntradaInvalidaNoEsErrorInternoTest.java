@@ -20,7 +20,37 @@ class EntradaInvalidaNoEsErrorInternoTest {
                 new HttpMessageNotReadableException("JSON parse error", mock(HttpInputMessage.class)));
 
         assertThat(respuesta.getStatusCode().value()).isEqualTo(400);
-        assertThat(respuesta.getBody().getMessage()).contains("formato esperado").doesNotContain("JSON");
+        assertThat(respuesta.getBody().getMessage()).contains("mal formados").doesNotContain("JSON");
+    }
+
+    @Test
+    void unaHoraMalEscritaIndicaQueCampoRevisarYComoEscribirla() throws Exception {
+        var mapeador = new com.fasterxml.jackson.databind.ObjectMapper();
+        var causa = org.junit.jupiter.api.Assertions.assertThrows(com.fasterxml.jackson.databind.JsonMappingException.class,
+                () -> mapeador.readValue("{\"diaSemana\":\"LUNES\",\"horaInicio\":\"8am\",\"horaFin\":\"12:00\"}",
+                        veterinaria.vargasvet.dto.request.HorarioEmpleadoRequest.class));
+
+        var respuesta = manejador.handleBodyNotReadable(new HttpMessageNotReadableException("JSON parse error", causa, mock(HttpInputMessage.class)));
+
+        assertThat(respuesta.getStatusCode().value()).isEqualTo(400);
+        assertThat(respuesta.getBody().getMessage())
+                .contains("'horaInicio'", "08:30", "vuelva a intentarlo")
+                .doesNotContain("8am", "JSON", "Exception");
+    }
+
+    @Test
+    void unNumeroEscritoConLetrasIndicaElCampoSinSugerirFormatoDeHora() throws Exception {
+        var mapeador = new com.fasterxml.jackson.databind.ObjectMapper();
+        var causa = org.junit.jupiter.api.Assertions.assertThrows(com.fasterxml.jackson.databind.JsonMappingException.class,
+                () -> mapeador.readValue("{\"cantidad\":\"abc\"}", EjemploConNumero.class));
+
+        var respuesta = manejador.handleBodyNotReadable(new HttpMessageNotReadableException("JSON parse error", causa, mock(HttpInputMessage.class)));
+
+        assertThat(respuesta.getBody().getMessage()).contains("'cantidad'").doesNotContain("08:30");
+    }
+
+    static class EjemploConNumero {
+        public Integer cantidad;
     }
 
     @Test
