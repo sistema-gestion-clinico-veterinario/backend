@@ -22,5 +22,7 @@ public record SolicitudCancelacionResponse(
         String titularCorreo,
         String titularDocumento,
         boolean puedeEjecutarse,
-        String impedimento) {
+        String impedimento,
+        Integer diasHabilesRestantes,
+        boolean proximaAVencer) {
 }
