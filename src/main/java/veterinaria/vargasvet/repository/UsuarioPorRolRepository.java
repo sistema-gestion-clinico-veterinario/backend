@@ -106,6 +106,17 @@ public interface UsuarioPorRolRepository extends JpaRepository<UsuarioPorRol, In
     List<Usuario> findUsersWithActiveRolePurpose(@Param("companyId") Integer companyId,
                                                  @Param("purpose") RolePurpose purpose);
 
+    /** Personas con un rol activo de ese propósito en cualquier empresa; sirve para el rol de plataforma, que no
+     * pertenece a una empresa concreta. */
+    @Query("""
+            SELECT DISTINCT upr.usuario
+            FROM UsuarioPorRol upr
+            JOIN upr.rol r
+            WHERE r.purpose = :purpose
+              AND r.activo = true
+            """)
+    List<Usuario> findUsersWithActiveRolePurposeInAnyCompany(@Param("purpose") RolePurpose purpose);
+
     @Query("""
             SELECT COUNT(upr) > 0
             FROM UsuarioPorRol upr
