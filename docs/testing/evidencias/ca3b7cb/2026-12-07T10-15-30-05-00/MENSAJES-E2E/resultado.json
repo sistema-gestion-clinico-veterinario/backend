@@ -1,0 +1,69 @@
+{
+  "ejecucion": "MENSAJES-E2E",
+  "fechaHora": "2026-12-07T10:15:30-05:00",
+  "caso": "CP-RNF06-01",
+  "repite": "docs/testing/evidencias/d05ec16/2026-09-09T09-45-37-05-00/MENSAJES-E2E/resultado.json",
+  "entorno": "API local con el código de la rama de trabajo (sin desplegar) y empresa de prueba local",
+  "muestras": [
+    {
+      "operacion": "Alta de horario sin fecha ni día de la semana",
+      "http": 400,
+      "mensaje": "Indique la fecha del turno o el día de la semana en que se repite",
+      "esperado": "Indica qué falta y cómo corregirlo",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Alta de horario con la hora de fin anterior a la de inicio",
+      "http": 400,
+      "mensaje": "La hora de fin debe ser posterior a la hora de inicio",
+      "esperado": "Indica qué falta y cómo corregirlo",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Actualización administrativa de empleado cambiando el correo",
+      "http": 400,
+      "mensaje": "El correo de acceso no se cambia desde este formulario. Deje el correo actual y use la opción «Cambiar correo de acceso» del menú de la persona",
+      "esperado": "Indica qué ocurrió y cómo continuar",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Actualización administrativa de empleado con teléfono inválido",
+      "http": 400,
+      "mensaje": "El telefono debe contener 9 digitos numericos",
+      "esperado": "Indica qué corregir",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Alta de empleado cuando el aviso de privacidad no está publicado",
+      "http": 422,
+      "mensaje": "La clínica aún no publicó su aviso de privacidad. Publícalo en Configuración > Aviso de privacidad antes de registrar personas.",
+      "esperado": "Mensaje claro y no un error interno",
+      "resultado": "Comprensible"
+    }
+  ],
+  "muestrasAnterioresYSuEstado": [
+    {
+      "operacion": "Cerrar consulta sin peso",
+      "estado": "Ya era comprensible; no se volvió a ejecutar"
+    },
+    {
+      "operacion": "Registrar cliente duplicado",
+      "estado": "No se pudo repetir: la clínica local no tiene aviso de privacidad publicado y el alta se detiene antes con un mensaje comprensible (muestra 4)"
+    },
+    {
+      "operacion": "Actualizar empleado",
+      "estado": "La falla silenciosa de septiembre no se reprodujo; el cambio de correo y los datos inválidos ahora devuelven mensaje con la causa y cómo continuar"
+    },
+    {
+      "operacion": "Crear horario válido",
+      "estado": "Corregido en el formulario (asigna los días hábiles si no se marca ninguno; spec del componente) y en el servidor (mensaje que indica qué dato falta)"
+    }
+  ],
+  "defectoAdicionalEncontrado": "El alta de empleado o cliente sin aviso de privacidad publicado terminaba en un error interno genérico (transacción marcada para revertir); ahora devuelve 422 con el mensaje y la ruta para publicarlo. Cubierto por ConsentimientoSinAvisoNoDejaTransaccionRotaTest.",
+  "limites": [
+    "No se ejecutó sobre el entorno desplegado: los cambios aún no están publicados.",
+    "El formulario de horarios se verificó con pruebas unitarias del componente, no con una prueba E2E del navegador.",
+    "No se auditaron todos los mensajes del sistema."
+  ],
+  "resultado": "Cumple con reservas (pendiente repetir en el entorno desplegado)"
+}

@@ -1,0 +1,129 @@
+{
+  "ejecucion": "ACCESIBILIDAD-E2E",
+  "fechaHora": "2026-12-07T10:37:15-05:00",
+  "caso": "CP-RNF04-01",
+  "repite": "docs/testing/evidencias/d05ec16/2026-09-09T10-32-00-05-00/ACCESIBILIDAD-E2E/resultado.json",
+  "entorno": "Servidor de desarrollo local con API local; Chrome 158.0.8127.108 headless a 1366x768; sesión de administración de plataforma",
+  "metodo": "Revisión automática en página: nombre accesible de botones, enlaces y campos; relación de contraste de cada texto visible con su fondo opaco (4,5 para texto normal, 3 para texto grande); 12 pulsaciones de Tab por pantalla comprobando que el elemento enfocado muestra contorno o sombra.",
+  "antes": {
+    "botonesConSoloIconoSinNombre": "83 controles sin nombre localizados por análisis estático y nombrados (78 botones + 5 adicionales)",
+    "textosBajoContraste": "51, 16 y 5 en tres pantallas auditadas"
+  },
+  "paginas": [
+    {
+      "ruta": "/dashboard",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/empleado/dashboard",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/profile",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/admin/respaldos",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/admin/solicitudes-cumplimiento",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/admin/company",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/admin/auditoria",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 1
+    },
+    {
+      "ruta": "/admin/privacidad",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/admin/privacidad/derechos",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 11,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/admin/privacidad/solicitudes",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    },
+    {
+      "ruta": "/admin/privacidad/descargas",
+      "controlesSinNombreAccesible": 0,
+      "textosBajoContraste": [
+        "Restablecer todo"
+      ],
+      "tabulacionesProbadas": 12,
+      "sinIndicadorDeFoco": 0
+    }
+  ],
+  "resumen": {
+    "paginas": 11,
+    "controlesSinNombre": 0,
+    "textosBajoContrasteSalvoBotonDeshabilitado": 0,
+    "pantallasConUnSoloHallazgoDeContraste": "8 de 11; el hallazgo es el botón «Restablecer todo» del panel de accesibilidad cuando está deshabilitado (los controles deshabilitados quedan fuera del criterio de contraste)",
+    "indicadorDeFoco": "Todas las pantallas muestran foco visible; en Auditoría los campos de fecha se marcaron como sin foco por la medición automática, pero la comprobación individual mostró contorno de 2 px y sombra de marca."
+  },
+  "cambiosRealizados": [
+    "Etiquetado automático de campos con etiqueta visible y de campos con sugerencia (EtiquetasAccesiblesService)",
+    "aria-label en botones de solo icono",
+    "Regla global :focus-visible y foco visible en el calendario y en Auditoría",
+    "El color de marca (por defecto y el de cada clínica) se oscurece lo mínimo para tener contraste 5:1 con texto blanco",
+    "Colores de texto de baja legibilidad sustituidos (slate, rose, red, cyan, azul del calendario, textos de Privacidad)"
+  ],
+  "limites": [
+    "Se revisaron 11 pantallas con el usuario de administración de plataforma; el resto se analizó solo con el escáner estático de plantillas.",
+    "No se usó axe-core ni lector de pantalla; el contraste se calcula contra el primer fondo opaco y no considera imágenes o degradados.",
+    "Los textos del paginador y de selectores de PrimeNG siguen con etiquetas en inglés para tecnologías de apoyo («First Page», «Rows per page»).",
+    "Algunos subelementos internos de PrimeNG no tienen anillo propio de foco.",
+    "El resultado depende del color de marca de cada clínica: ahora se ajusta automáticamente, pero no se probaron todas las combinaciones."
+  ],
+  "resultado": "Cumple con reservas (pendiente repetir en el entorno desplegado)"
+}

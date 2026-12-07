@@ -1,0 +1,207 @@
+{
+  "ejecucion": "NAVEGADORES-E2E",
+  "fechaHora": "2026-12-07T10:13:10-05:00",
+  "caso": "CP-RNF07-01",
+  "requisito": "RNF-07",
+  "entorno": "Servidor de desarrollo local (http://localhost:4200) con API local; empresa de prueba local",
+  "herramienta": "Selenium 4.35 (WebDriver) con navegadores headless",
+  "navegadoresProbados": [
+    {
+      "navegador": "Chrome 158.0.8127.108",
+      "origen": "instalado en el equipo (estable al 2026-12-06)"
+    },
+    {
+      "navegador": "Chrome 157.0.8103.78",
+      "origen": "Chrome for Testing, descargado con Selenium Manager desde los servidores de Google"
+    },
+    {
+      "navegador": "Edge 158.0.4370.61",
+      "origen": "instalado en el equipo (versión actual)"
+    },
+    {
+      "navegador": "Firefox 161.0.1",
+      "origen": "descargado con Selenium Manager desde los servidores de Mozilla (última versión publicada al 2026-12-07)"
+    },
+    {
+      "navegador": "Firefox 160.0.1",
+      "origen": "descargado con Selenium Manager desde los servidores de Mozilla (versión anterior)"
+    }
+  ],
+  "vistas": [
+    "1366x768",
+    "768x1024 (tableta)"
+  ],
+  "verificaciones": [
+    "ingreso con el formulario real de administración (usuario y contraseña) y con el de la empresa",
+    "navegación por las rutas del menú sin recargar la aplicación",
+    "cada página con contenido de texto (>= 20 caracteres)",
+    "sin desborde horizontal del documento",
+    "errores graves de consola (solo Chrome y Edge exponen ese registro)",
+    "capturas inyectadas de window.onerror y console.error (todos)"
+  ],
+  "resultadoPorCombinacion": [
+    {
+      "navegador": "Chrome 158",
+      "version": "158.0.8127.108",
+      "vista": "1366x768",
+      "viewportReal": [
+        1366,
+        768
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": 1,
+      "errores": []
+    },
+    {
+      "navegador": "Chrome 158",
+      "version": "158.0.8127.108",
+      "vista": "768x1024",
+      "viewportReal": [
+        768,
+        1024
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": 1,
+      "errores": []
+    },
+    {
+      "navegador": "Chrome 157",
+      "version": "157.0.8103.78",
+      "vista": "1366x768",
+      "viewportReal": [
+        1366,
+        768
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": 1,
+      "errores": []
+    },
+    {
+      "navegador": "Chrome 157",
+      "version": "157.0.8103.78",
+      "vista": "768x1024",
+      "viewportReal": [
+        768,
+        1024
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": 1,
+      "errores": []
+    },
+    {
+      "navegador": "Edge 158",
+      "version": "158.0.4370.61",
+      "vista": "1366x768",
+      "viewportReal": [
+        1366,
+        768
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": 1,
+      "errores": []
+    },
+    {
+      "navegador": "Edge 158",
+      "version": "158.0.4370.61",
+      "vista": "768x1024",
+      "viewportReal": [
+        768,
+        1024
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": 1,
+      "errores": []
+    },
+    {
+      "navegador": "Firefox 161.0.1",
+      "version": "161.0.1",
+      "vista": "1366x768",
+      "viewportReal": [
+        1366,
+        768
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": "no medido",
+      "errores": []
+    },
+    {
+      "navegador": "Firefox 161.0.1",
+      "version": "161.0.1",
+      "vista": "768x1024",
+      "viewportReal": [
+        768,
+        1024
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": "no medido",
+      "errores": []
+    },
+    {
+      "navegador": "Firefox 160.0.1",
+      "version": "160.0.1",
+      "vista": "1366x768",
+      "viewportReal": [
+        1366,
+        768
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": "no medido",
+      "errores": []
+    },
+    {
+      "navegador": "Firefox 160.0.1",
+      "version": "160.0.1",
+      "vista": "768x1024",
+      "viewportReal": [
+        768,
+        1024
+      ],
+      "paginasProbadas": 7,
+      "paginasConContenido": 7,
+      "paginasConDesbordeHorizontal": 0,
+      "elementosFueraDelAncho": 0,
+      "erroresDeConsolaGraves": "no medido",
+      "errores": []
+    }
+  ],
+  "observaciones": [
+    "En /admin/auditoria el servidor de desarrollo intenta abrir el WebSocket contra el backend desplegado (environment.ts: wsApiUrl) y este lo rechaza porque el ticket proviene de la API local; es una particularidad del entorno de desarrollo, no de un navegador (aparece igual en Chrome y Edge).",
+    "El mismo script se ejecutó antes con límites de intentos de ingreso activos; esas ejecuciones se descartaron y se repitieron con una sola autenticación por navegador y pausas."
+  ],
+  "limites": [
+    "No existe versión N-1 de Edge descargable de forma oficial; Edge 157 no se probó. Edge y Chrome comparten motor Chromium y Chrome 157 se probó, pero eso no sustituye a Edge 157.",
+    "Se probó el servidor de desarrollo, no un despliegue de producción.",
+    "Se probaron 7 rutas accesibles para el usuario de prueba (administración de plataforma y administración de clínica local), no todas las pantallas del sistema ni flujos con datos clínicos.",
+    "La verificación es automática (carga, contenido y desborde): no sustituye una revisión visual de cada pantalla.",
+    "Chrome/Edge usan emulación de viewport (CDP); Firefox usa el tamaño de ventana real."
+  ],
+  "conclusion": "En los cinco navegadores y las dos vistas, las 7 rutas se cargaron con contenido, sin desborde horizontal y sin errores propios de la aplicación. Cumple con reservas: falta Edge N-1 y repetir sobre el despliegue.",
+  "resultado": "Cumple con reservas"
+}
