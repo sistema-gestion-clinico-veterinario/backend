@@ -242,7 +242,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         auditLogService.log(
             "CREAR_APODERADO",
             "Clientes",
-            "Se registró al cliente/apoderado " + dto.getNombre() + " " + dto.getApellido() + " con email " + dto.getEmail()
+            "Se registró al cliente/apoderado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(savedUser)
         );
 
         UserProfileDTO profileDTO = userMapper.toProfileDTO(savedUser);
@@ -428,7 +428,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         auditLogService.log(
             "ACTUALIZAR_APODERADO",
             "Clientes",
-            "Se actualizaron los datos del cliente/apoderado " + usuario.getNombre() + " " + usuario.getApellido() + " (" + usuario.getEmail() + ")"
+            "Se actualizaron los datos del cliente/apoderado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(usuario)
         );
 
         UserProfileDTO updatedProfile = userMapper.toProfileDTO(usuario);
@@ -491,7 +491,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
 
         Integer companyId = apoderado.getCompany() != null ? apoderado.getCompany().getId() : null;
         auditLogService.log(companyId, "REENVIAR_INVITACION_CLIENTE", "Clientes",
-                "Se reenvió la invitación de activación a " + nombreCompleto + " (" + usuario.getEmail() + ")");
+                "Se reenvió la invitación de activación a " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario));
     }
 
     @Override
@@ -520,7 +520,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         apoderadoRepository.save(apoderado);
 
         auditLogService.log(company.getId(), "HABILITAR_PORTAL_PROPIETARIO", "Clientes",
-                "Se habilitó el acceso al portal para " + usuario.getEmail());
+                "Se habilitó el acceso al portal para " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario));
 
         if (apoderado.getEstadoAccesoPortal() == EstadoAccesoPortalPropietario.INVITACION_PENDIENTE
                 && (mascotaRepository.existsByApoderadoIdAndActivoTrue(apoderado.getId())
@@ -553,7 +553,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         }
 
         auditLogService.log(company.getId(), "REVOCAR_PORTAL_PROPIETARIO", "Clientes",
-                "Se revocó el acceso al portal de " + usuario.getEmail()
+                "Se revocó el acceso al portal de " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario)
                         + veterinaria.vargasvet.util.AuditDetails.reasonSuffix(motivo));
     }
 
@@ -634,7 +634,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
             apoderado.getCompany() != null ? apoderado.getCompany().getId() : null,
             accion,
             "Clientes",
-            hecho + " al cliente/apoderado " + usuario.getNombre() + " " + usuario.getApellido() + " (" + usuario.getEmail() + ")"
+            hecho + " al cliente/apoderado " + veterinaria.vargasvet.util.ReferenciaPersona.conId(usuario)
                     + veterinaria.vargasvet.util.AuditDetails.reasonSuffix(motivo)
                     + resumenMascotas(mascotas)
         );

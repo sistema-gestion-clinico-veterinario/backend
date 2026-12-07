@@ -14,6 +14,8 @@ import veterinaria.vargasvet.dto.ApiResponse;
 import veterinaria.vargasvet.dto.response.ArchivoClinicoResponse;
 import veterinaria.vargasvet.security.AccesoValidator;
 import veterinaria.vargasvet.service.ArchivoClinicoService;
+import veterinaria.vargasvet.service.AuditLogService;
+import veterinaria.vargasvet.service.DescargasMasivasService;
 
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -27,6 +29,8 @@ public class ArchivoClinicoController {
 
     private final ArchivoClinicoService archivoClinicoService;
     private final AccesoValidator accesoValidator;
+    private final AuditLogService auditLogService;
+    private final DescargasMasivasService descargasMasivas;
     private final veterinaria.vargasvet.service.StorageService storageService;
 
     @PostMapping(consumes = "multipart/form-data")
@@ -62,6 +66,9 @@ public class ArchivoClinicoController {
             @RequestParam(defaultValue = "false") boolean descargar) {
         accesoValidator.validarLeer("VISTA_HISTORIAS");
         ArchivoClinicoResponse meta = archivoClinicoService.obtenerPorId(id);
+        if (descargar) {
+            registrarDescarga(id);
+        }
         String contentType = meta.getTipoMime() != null ? meta.getTipoMime() : MediaType.APPLICATION_OCTET_STREAM_VALUE;
         String disposition = descargar
                 ? "attachment; filename=\"" + meta.getNombre() + "\""
@@ -87,6 +94,12 @@ public class ArchivoClinicoController {
                 .body(resource);
     }
 
+    private void registrarDescarga(Long archivoId) {
+        auditLogService.log(DescargasMasivasService.ACCION_DESCARGAR_ARCHIVO_CLINICO, "Historias Clínicas",
+                "El usuario descargó el archivo clínico " + archivoId + ".");
+        descargasMasivas.vigilar();
+    }
+
     @GetMapping("/{id}/content-url")
     @PreAuthorize("@accesoValidator.can('VISTA_HISTORIAS', 'LEER')")
     public ResponseEntity<ApiResponse<Map<String, String>>> urlDelContenido(
@@ -96,6 +109,9 @@ public class ArchivoClinicoController {
         accesoValidator.validarLeer("VISTA_HISTORIAS");
         ArchivoClinicoResponse meta = archivoClinicoService.obtenerPorId(id);
         Map<String, String> data = new HashMap<>();
+        if (descargar) {
+            registrarDescarga(id);
+        }
         if (meta.getUrl() != null && meta.getUrl().startsWith("http")) {
             data.put("url", storageService.createSignedUrl(meta.getUrl(), 30, descargar ? meta.getNombre() : null));
         }

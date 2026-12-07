@@ -185,7 +185,7 @@ public class AccountClosureService {
         sessionSecurityService.invalidateSessionsForCredential(context.credencial());
 
         auditLogService.log(context.company().getId(), "CERRAR_CUENTA", "Seguridad",
-                "El usuario cerró su cuenta en esta empresa: " + displayName(context.usuario()) + " (" + email + ")");
+                "El usuario cerró su cuenta en esta empresa.");
 
         Map<String, Object> model = baseModel(context.usuario(), context.company());
         model.put("graceDays", graceDays);
@@ -263,8 +263,8 @@ public class AccountClosureService {
         cierreCuentaRepository.save(closure);
         companyMembershipService.syncLegacyCompanyField(usuario);
 
-        auditLogService.log(usuario.getEmail(), "USER", company.getId(), company.getName(), "REACTIVAR_CUENTA",
-                "Seguridad", "El usuario reactivó su cuenta cerrada: " + displayName(usuario) + " (" + usuario.getEmail() + ")",
+        auditLogService.log(usuario.getId(), "USER", company.getId(), company.getName(), "REACTIVAR_CUENTA",
+                "Seguridad", "El usuario reactivó su cuenta cerrada.",
                 null);
 
         Map<String, Object> model = baseModel(usuario, company);
@@ -298,9 +298,8 @@ public class AccountClosureService {
         closure.setEstado(EstadoCierreCuenta.PURGADA);
         closure.setPurgadaAt(now);
         cierreCuentaRepository.save(closure);
-        auditLogService.log("sistema", "SYSTEM", company.getId(), company.getName(), "PURGAR_CREDENCIALES_CIERRE",
-                "Seguridad", "Venció el plazo de reactivación y se eliminaron las credenciales de " + displayName(usuario)
-                        + " (" + usuario.getEmail() + ")", null);
+        auditLogService.log(null, "SYSTEM", company.getId(), company.getName(), "PURGAR_CREDENCIALES_CIERRE",
+                "Seguridad", "Venció el plazo de reactivación y se eliminaron las credenciales de " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario), null);
     }
 
     private Context loadContext() {

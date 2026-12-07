@@ -58,7 +58,7 @@ public class EmpleadoController {
     @PreAuthorize("@accesoValidator.can('VISTA_EMPLEADOS', 'LEER')")
     public ResponseEntity<ApiResponse<EmpleadoRequest>> findById(@PathVariable Long id) {
         EmpleadoRequest empleado = empleadoService.findById(id);
-        auditLogService.log("CONSULTAR_DETALLE_EMPLEADO", "Empleados", "Consultó el detalle del empleado con ID: " + id + " (" + empleado.getNombre() + " " + empleado.getApellido() + ").");
+        auditLogService.log("CONSULTAR_DETALLE_EMPLEADO", "Empleados", "Consultó el detalle del empleado con ID: " + id + ".");
         return ResponseEntity.ok(new ApiResponse<>(true, "Empleado recuperado con éxito", empleado));
     }
 

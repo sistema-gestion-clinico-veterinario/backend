@@ -383,12 +383,12 @@ class EmailChangeServiceTest {
         String cancelToken = cancelUrl.substring(cancelUrl.indexOf("&token=") + "&token=".length());
         assertEquals(SecurityTokenUtils.hash(cancelToken), saved.getOldEmailTokenHash());
 
-        // La auditoría nombra a la persona y los dos correos, con la empresa y la nota; nunca un id interno.
+        // La auditoría identifica a la persona por su identificador interno, sin correos ni nombres.
         ArgumentCaptor<String> detalle = ArgumentCaptor.forClass(String.class);
         verify(auditLogService).log(eq(3), eq("SOLICITAR_CAMBIO_CORREO_ADMINISTRATIVO"), eq("Seguridad"), detalle.capture());
-        assertTrue(detalle.getValue().contains("Usuario (sin.acceso@example.com) a nuevo@example.com"));
+        assertTrue(detalle.getValue().contains("la persona con ID 20"));
         assertTrue(detalle.getValue().contains("Nota: Verificado con DNI en mostrador"));
-        assertFalse(detalle.getValue().contains("ID"));
+        assertFalse(detalle.getValue().contains("@"));
     }
 
     @Test
@@ -407,8 +407,7 @@ class EmailChangeServiceTest {
 
         ArgumentCaptor<String> detalle = ArgumentCaptor.forClass(String.class);
         verify(auditLogService).log(eq(3), eq("SOLICITAR_CAMBIO_CORREO_ADMINISTRATIVO"), eq("Seguridad"), detalle.capture());
-        assertEquals("Un administrador solicitó cambiar el correo de Usuario (sin.acceso@example.com) a nuevo@example.com",
-                detalle.getValue());
+        assertEquals("Un administrador solicitó cambiar el correo de la persona con ID 20", detalle.getValue());
     }
 
     @Test
@@ -549,7 +548,7 @@ class EmailChangeServiceTest {
 
         verify(emailChangeRequestRepository).delete(request);
         assertEquals("actual@example.com", usuario.getEmail());
-        verify(auditLogService).log(eq("actual@example.com"), eq("USER"), eq(3), eq("Vargas Vet"),
+        verify(auditLogService).log(eq(usuario.getId()), eq("USER"), eq(3), eq("Vargas Vet"),
                 eq("CANCELAR_CAMBIO_CORREO"), eq("Seguridad"), anyString(), isNull());
         verify(sessionSecurityService, never()).invalidateAllSessions(any());
     }
@@ -708,9 +707,9 @@ class EmailChangeServiceTest {
         verify(sessionSecurityService, never()).invalidateAllSessions(any());
         ArgumentCaptor<String> detalle = ArgumentCaptor.forClass(String.class);
         verify(auditLogService).log(eq(3), eq("CORREGIR_CORREO_CUENTA_PENDIENTE"), eq("Seguridad"), detalle.capture());
-        assertTrue(detalle.getValue().contains("equivocado@example.com → correcto@example.com"));
+        assertTrue(detalle.getValue().contains("la persona con ID 20"));
         assertTrue(detalle.getValue().contains("Nota: Se equivocó al escribirlo"));
-        assertFalse(detalle.getValue().contains("ID"));
+        assertFalse(detalle.getValue().contains("@"));
     }
 
     @Test
@@ -872,10 +871,10 @@ class EmailChangeServiceTest {
 
         verify(passwordResetTokenRepository).deleteByUsuario(usuario);
         ArgumentCaptor<String> detalle = ArgumentCaptor.forClass(String.class);
-        verify(auditLogService).log(eq("nuevo@example.com"), eq("USER"), eq(3), any(), eq("CONFIRMAR_CAMBIO_CORREO"),
+        verify(auditLogService).log(eq(usuario.getId()), eq("USER"), eq(3), any(), eq("CONFIRMAR_CAMBIO_CORREO"),
                 eq("Seguridad"), detalle.capture(), isNull());
-        assertTrue(detalle.getValue().contains("sin.acceso@example.com → nuevo@example.com"));
-        assertFalse(detalle.getValue().contains("ID"));
+        assertTrue(detalle.getValue().contains("la persona con ID 20"));
+        assertFalse(detalle.getValue().contains("@"));
     }
 
     @Test

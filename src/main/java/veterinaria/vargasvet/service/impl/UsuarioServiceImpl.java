@@ -853,13 +853,13 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
 
         // Registrar log de auditoría para Login
         auditLogService.log(
-            usuario.getEmail(),
+            usuario.getId(),
             activeRole,
             companyId,
             company.getName(),
             "LOGIN_EXITOSO",
             "Seguridad",
-            "Inicio de sesión exitoso del usuario " + usuario.getUsername() + " con rol activo " + activeRole
+            "Inicio de sesión exitoso con rol activo " + activeRole
                     + (viaGoogle ? " mediante Google" : " mediante contraseña"),
             null
         );
@@ -997,13 +997,13 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         populateActiveRole(response, activeAssignment);
 
         auditLogService.log(
-            usuario.getUsername(),
+            usuario.getId(),
             activeRole,
             null,
             null,
             "LOGIN_EXITOSO",
             "Seguridad",
-            "Inicio de sesión de SuperAdmin " + usuario.getUsername(),
+            "Inicio de sesión de SuperAdmin",
             null
         );
 
@@ -1074,7 +1074,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
 
         // Registrar log de auditoría para cambio de rol
         auditLogService.log(
-            usuario.getEmail(),
+            usuario.getId(),
             roleName,
             companyId,
             company != null ? company.getName() : null,
@@ -1253,8 +1253,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
 
         String token = createPasswordResetToken(usuario, company);
         auditLogService.log(companyId, "SOLICITAR_RESET_ADMINISTRATIVO", "Seguridad",
-                "Solicitó el restablecimiento de acceso de " + resolveNombreCompleto(usuario)
-                        + " (" + usuario.getEmail() + ")");
+                "Solicitó el restablecimiento de acceso de " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario));
         sendPasswordResetEmail(usuario, company, token, true);
     }
 
@@ -1360,7 +1359,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             correo = correoDeRestablecimiento(usuario, company, token, false);
 
             auditLogService.log(
-                usuario.getEmail(),
+                usuario.getId(),
                 "USER",
                 company != null ? company.getId() : null,
                 company != null ? company.getName() : companyName,
@@ -1484,7 +1483,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         passwordResetTokenRepository.delete(resetToken);
 
         auditLogService.log(
-            usuario.getEmail(),
+            usuario.getId(),
             "USER",
             company != null ? company.getId() : null,
             company != null ? company.getName() : companyName,
@@ -1564,7 +1563,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         if (tokenMismatch
                 || ((refreshToken.getUsedAt() != null || refreshToken.getRevokedAt() != null) && !rotadoHaceUnMomento)) {
             revokeFamily(refreshToken.getFamilyId(), veterinaria.vargasvet.util.AppClock.instantNow());
-            auditLogService.log(refreshToken.getUsuario().getEmail(), "USER",
+            auditLogService.log(refreshToken.getUsuario().getId(), "USER",
                     refreshToken.getUsuario().getCompany() != null ? refreshToken.getUsuario().getCompany().getId() : null,
                     refreshToken.getUsuario().getCompany() != null ? refreshToken.getUsuario().getCompany().getName() : null,
                     "REFRESH_TOKEN_REUTILIZADO", "Seguridad",
@@ -1587,7 +1586,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         if (sessionActivityService.estaInactiva(refreshToken.getFamilyId())) {
             revokeFamily(refreshToken.getFamilyId(), now);
             Company empresaDeLaSesion = refreshToken.getCompany();
-            auditLogService.log(refreshToken.getUsuario().getEmail(), "USER",
+            auditLogService.log(refreshToken.getUsuario().getId(), "USER",
                     empresaDeLaSesion != null ? empresaDeLaSesion.getId() : null,
                     empresaDeLaSesion != null ? empresaDeLaSesion.getName() : null,
                     "SESION_EXPIRADA_INACTIVIDAD", "Seguridad",
@@ -1683,11 +1682,11 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
                     realtimeSubscriptionGuard.closeConnectionsOfSession(token.getFamilyId());
                     Usuario usuario = token.getUsuario();
                     auditLogService.log(
-                            usuario.getEmail(), null,
+                            usuario.getId(), null,
                             usuario.getCompany() != null ? usuario.getCompany().getId() : null,
                             usuario.getCompany() != null ? usuario.getCompany().getName() : null,
                             "LOGOUT", "Seguridad",
-                            "Cierre de sesión del usuario " + usuario.getEmail(), null);
+                            "Cierre de sesión del usuario", null);
                 });
     }
 

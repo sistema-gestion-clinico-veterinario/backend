@@ -234,6 +234,47 @@ class FlywayConEsquemaExistenteTest {
     }
 
     @Test
+    void laSeudonimizacionDeLaAuditoriaReemplazaElCorreoPorElIdentificadorYDejaConstancia() throws Exception {
+        for (String tabla : new String[] {"audit_logs", "system_logs"}) {
+            ejecutar("ALTER TABLE " + tabla + " DROP COLUMN user_id");
+            ejecutar("ALTER TABLE " + tabla + " ADD COLUMN user_email VARCHAR(255)");
+        }
+        Flyway.configure().dataSource(URL, USER, PASSWORD).locations(NUEVAS)
+                .baselineOnMigrate(true).baselineVersion("103").target("148").load().migrate();
+        ejecutar("INSERT INTO usuario (email, username, activo, email_verified) VALUES "
+                + "('ana@clinica.test', 'ana', true, true)");
+        String ana = uno("SELECT id FROM usuario WHERE username = 'ana'");
+        ejecutar("INSERT INTO audit_logs (timestamp, user_email, action, module, details, outcome) VALUES "
+                + "(now(), 'Ana@Clinica.test', 'LOGIN_EXITOSO', 'Seguridad', 'Ingreso', 'SUCCESS'), "
+                + "(now(), 'ana@clinica.test', 'CREAR', 'Citas', 'Se avisó a otra@mail.com y a titular-5@anonimizado.invalid', 'SUCCESS'), "
+                + "(now(), 'fantasma@clinica.test', 'LOGIN_FALLIDO', 'Seguridad', 'Rechazado', 'FAILED')");
+        ejecutar("INSERT INTO system_logs (timestamp, correlation_id, category, event, outcome, user_email) VALUES "
+                + "(now(), 'c-1', 'HTTP', 'HTTP_REQUEST', 'SUCCESS', 'ana@clinica.test')");
+
+        flyway(NUEVAS).migrate();
+
+        assertThat(uno("SELECT count(*) FROM audit_logs WHERE user_email IS NOT NULL")).isEqualTo("0");
+        assertThat(uno("SELECT count(*) FROM audit_logs WHERE user_id = " + ana)).isEqualTo("2");
+        assertThat(uno("SELECT count(*) FROM audit_logs WHERE action = 'LOGIN_FALLIDO' AND user_id IS NULL"))
+                .isEqualTo("1");
+        assertThat(uno("SELECT details FROM audit_logs WHERE action = 'CREAR'"))
+                .isEqualTo("Se avisó a [correo] y a titular-5@anonimizado.invalid");
+        assertThat(uno("SELECT user_id FROM system_logs WHERE correlation_id = 'c-1'")).isEqualTo(ana);
+        assertThat(uno("SELECT count(*) FROM system_logs WHERE user_email IS NOT NULL")).isEqualTo("0");
+        assertThat(uno("SELECT details FROM audit_logs WHERE action = 'SEUDONIMIZAR_AUDITORIA'"))
+                .contains("2 registros vinculados").contains("1 sin persona identificable")
+                .contains("1 con correos retirados del texto descriptivo")
+                .contains("1 vinculados y 0 sin persona identificable");
+
+        assertThat(uno("SELECT count(*) FROM information_schema.tables WHERE table_name = 'alertas_descarga_masiva'"))
+                .isEqualTo("1");
+
+        ejecutar("DELETE FROM flyway_schema_history WHERE version IN ('149', '150')");
+        flyway(NUEVAS).migrate();
+        assertThat(uno("SELECT count(*) FROM audit_logs WHERE action = 'SEUDONIMIZAR_AUDITORIA'")).isEqualTo("1");
+    }
+
+    @Test
     void unaMigracionPosteriorSeAplicaEnOrdenYNoSeRepiteLaSegundaVez() throws Exception {
         int nuevas = migracionesNuevasEnLaCarpeta();
         Files.writeString(carpetaTemporal.resolve("V9999__Tabla_De_Prueba.sql"),

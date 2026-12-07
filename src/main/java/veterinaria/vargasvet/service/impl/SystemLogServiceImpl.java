@@ -36,7 +36,7 @@ public class SystemLogServiceImpl implements SystemLogService {
                     .requestPath(limit(request.getRequestURI(), 500))
                     .statusCode(statusCode)
                     .durationMs(Math.max(0, durationMs))
-                    .userEmail(limit(SecurityUtils.getCurrentUserEmail(), 255))
+                    .userId(SecurityUtils.getCurrentUserId())
                     .companyId(SecurityUtils.getCurrentCompanyId())
                     .ipAddress(limit(clientIpResolver.resolve(request), 64))
                     .dispositivo(limit(DispositivoInfo.describir(request.getHeader("User-Agent")), 120))

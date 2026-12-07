@@ -14,6 +14,9 @@ import veterinaria.vargasvet.dto.ApiResponse;
 import veterinaria.vargasvet.repository.AuditLogRepository;
 import veterinaria.vargasvet.security.SecurityUtils;
 import veterinaria.vargasvet.service.AuditLogService;
+import veterinaria.vargasvet.service.AuditLogVista;
+import veterinaria.vargasvet.service.DescargasMasivasService;
+import veterinaria.vargasvet.dto.AuditLogDTO;
 import veterinaria.vargasvet.util.AppClock;
 
 import java.time.Duration;
@@ -30,14 +33,18 @@ public class AuditLogController {
 
     private static final Set<String> CAMPOS_ORDENABLES =
             Set.of("timestamp", "userEmail", "userRole", "companyName", "action", "module");
+    private static final String CAMPO_CORREO = "userEmail";
+    private static final String CAMPO_PERSONA = "userId";
     private static final Duration VENTANA_CONSULTA_AUDITADA = Duration.ofMinutes(10);
     private static final String ACCION_CONSULTA = "CONSULTA_AUDITORIA";
 
     private final AuditLogService auditLogService;
+    private final DescargasMasivasService descargasMasivas;
     private final AuditLogRepository auditLogRepository;
+    private final AuditLogVista vista;
 
     @GetMapping("/trace/{businessTraceId}")
-    public ResponseEntity<ApiResponse<List<AuditLog>>> getTrace(
+    public ResponseEntity<ApiResponse<List<AuditLogDTO>>> getTrace(
             @PathVariable String businessTraceId) {
         String trace = businessTraceId == null ? "" : businessTraceId.trim();
         if (!trace.matches("ATT-[A-Z0-9]{24}")) {
@@ -58,11 +65,11 @@ public class AuditLogController {
 
         registrarConsultaSiCorresponde(false);
         return ResponseEntity.ok(new ApiResponse<>(true,
-                "Trazabilidad de la atención obtenida correctamente", logs));
+                "Trazabilidad de la atención obtenida correctamente", vista.aDto(logs)));
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<Page<AuditLog>>> getLogs(
+    public ResponseEntity<ApiResponse<Page<AuditLogDTO>>> getLogs(
             @RequestParam(required = false) Integer companyId,
             @RequestParam(required = false) String userEmail,
             @RequestParam(required = false) String action,
@@ -93,7 +100,8 @@ public class AuditLogController {
 
         Page<AuditLog> logs = auditLogService.getLogs(companyId, userEmail, action, module, startDate, endDate, pageable);
 
-        return ResponseEntity.ok(new ApiResponse<>(true, "Logs de auditoría obtenidos correctamente", logs));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Logs de auditoría obtenidos correctamente",
+                new org.springframework.data.domain.PageImpl<>(vista.aDto(logs.getContent()), logs.getPageable(), logs.getTotalElements())));
     }
 
     private Sort resolverOrden(String sort) {
@@ -103,7 +111,7 @@ public class AuditLogController {
             throw new IllegalArgumentException(
                     "No se puede ordenar por \"" + campo + "\". Campos permitidos: " + String.join(", ", new TreeSet<>(CAMPOS_ORDENABLES)));
         }
-        Sort orden = Sort.by(campo);
+        Sort orden = Sort.by(CAMPO_CORREO.equals(campo) ? CAMPO_PERSONA : campo);
         return partes.length > 1 && "desc".equalsIgnoreCase(partes[1].trim()) ? orden.descending() : orden.ascending();
     }
 
@@ -113,29 +121,29 @@ public class AuditLogController {
      * el historial al paginar o filtrar; {@code initialLoad} solo fuerza el registro.
      */
     private void registrarConsultaSiCorresponde(boolean initialLoad) {
-        String correo = SecurityUtils.getCurrentUserEmail();
-        boolean yaRegistrada = !initialLoad && correo != null
-                && auditLogRepository.existsByUserEmailAndActionAndTimestampAfter(
-                        correo, ACCION_CONSULTA, AppClock.now().minus(VENTANA_CONSULTA_AUDITADA));
+        Integer personaId = SecurityUtils.getCurrentUserId();
+        boolean yaRegistrada = !initialLoad && personaId != null
+                && auditLogRepository.existsByUserIdAndActionAndTimestampAfter(
+                        personaId, ACCION_CONSULTA, AppClock.now().minus(VENTANA_CONSULTA_AUDITADA));
         if (yaRegistrada) {
             return;
         }
         String rol = SecurityUtils.getCurrentRoleNames().stream().findFirst().orElse("ROL_ACTIVO");
         auditLogService.log(
-                correo,
+                personaId,
                 rol,
                 SecurityUtils.getCurrentCompanyId(),
                 null,
                 ACCION_CONSULTA,
                 "Seguridad",
-                String.format("El usuario %s consultó el historial de auditoría.", correo),
+                "El usuario consultó el historial de auditoría.",
                 null);
     }
 
     private static final int EXPORT_MAX_RECORDS = 20000;
 
     @GetMapping("/export")
-    public ResponseEntity<ApiResponse<java.util.List<AuditLog>>> exportLogs(
+    public ResponseEntity<ApiResponse<java.util.List<AuditLogDTO>>> exportLogs(
             @RequestParam(required = false) Integer companyId,
             @RequestParam(required = false) String userEmail,
             @RequestParam(required = false) String action,
@@ -155,15 +163,15 @@ public class AuditLogController {
 
         boolean filtrosAplicados = userEmail != null || action != null || module != null
                 || startDate != null || endDate != null || (SecurityUtils.isSuperAdmin() && companyId != null);
-        String currentUserEmail = SecurityUtils.getCurrentUserEmail();
         auditLogService.log(
                 "EXPORTAR_AUDITORIA",
                 "Seguridad",
-                "El usuario " + currentUserEmail + " exportó el historial de auditoría ("
+                "El usuario exportó el historial de auditoría ("
                         + (filtrosAplicados ? "con filtros aplicados, " : "completo, ")
                         + logs.size() + " registros)."
         );
+        descargasMasivas.vigilar();
 
-        return ResponseEntity.ok(new ApiResponse<>(true, "Logs de auditoría exportados correctamente", logs));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Logs de auditoría exportados correctamente", vista.aDto(logs)));
     }
 }

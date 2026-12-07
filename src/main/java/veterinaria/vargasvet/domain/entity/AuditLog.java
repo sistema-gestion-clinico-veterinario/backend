@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Table(name = "audit_logs", indexes = {
     @Index(name = "idx_audit_logs_timestamp", columnList = "timestamp"),
-    @Index(name = "idx_audit_logs_user_email", columnList = "user_email"),
+    @Index(name = "idx_audit_logs_user_id", columnList = "user_id, timestamp"),
     @Index(name = "idx_audit_logs_company_id", columnList = "company_id")
 })
 public class AuditLog {
@@ -26,8 +26,8 @@ public class AuditLog {
     @Column(name = "timestamp", nullable = false)
     private LocalDateTime timestamp;
 
-    @Column(name = "user_email")
-    private String userEmail;
+    @Column(name = "user_id")
+    private Integer userId;
 
     @Column(name = "user_role")
     private String userRole;

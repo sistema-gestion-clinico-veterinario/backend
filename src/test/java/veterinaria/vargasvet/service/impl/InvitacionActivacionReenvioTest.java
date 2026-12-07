@@ -170,7 +170,7 @@ class InvitacionActivacionReenvioTest {
         bloqueo.verify(entityManager).lock(usuario, LockModeType.PESSIMISTIC_WRITE);
         bloqueo.verify(entityManager).refresh(usuario);
         verify(auditLogService).log(eq(3), eq("REENVIAR_INVITACION_EMPLEADO"), eq("Empleados"),
-                eq("Se reenvió la invitación de activación a Ana Pérez (ana@empresa.test)"));
+                eq("Se reenvió la invitación de activación a la persona con ID 20"));
     }
 
     @Test
@@ -269,7 +269,7 @@ class InvitacionActivacionReenvioTest {
                 .contains("/auth/verify?audiencia=PROPIETARIOS_Y_AUTORIZADOS#token=");
         verify(emailService).sendEmailWithRetry(any(), eq("email/welcome-apoderado-template"));
         verify(auditLogService).log(eq(3), eq("REENVIAR_INVITACION_CLIENTE"), eq("Clientes"),
-                eq("Se reenvió la invitación de activación a Ana Pérez (ana@empresa.test)"));
+                eq("Se reenvió la invitación de activación a la persona con ID 20"));
     }
 
     @Test

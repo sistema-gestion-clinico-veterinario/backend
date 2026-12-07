@@ -376,7 +376,7 @@ class UsuarioServiceImplSwitchRoleTest {
     void laAuditoriaRegistraElRolAnteriorYElNuevo() {
         service.switchRole(10, 2);
 
-        verify(auditLogService).log(eq("ana@example.test"), eq("ROLE_VETERINARIO"), eq(COMPANY_ID), eq("Vargas Vet"),
+        verify(auditLogService).log(eq(10), eq("ROLE_VETERINARIO"), eq(COMPANY_ID), eq("Vargas Vet"),
                 eq("CAMBIO_ROL"), eq("Seguridad"),
                 eq("Cambio de rol activo del usuario de ROLE_ADMIN a ROLE_VETERINARIO"), any());
     }
