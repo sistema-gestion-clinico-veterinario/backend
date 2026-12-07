@@ -1,5 +1,6 @@
 package veterinaria.vargasvet.exception;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import veterinaria.vargasvet.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 
@@ -157,7 +159,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
         String mensaje = ex.getBindingResult().getFieldErrors().stream()
-                .map(e -> e.getDefaultMessage())
+                .map(e -> e.contains(ConstraintViolation.class)
+                        ? mensajeDeViolacion(e.getField(), e.unwrap(ConstraintViolation.class), e.getDefaultMessage())
+                        : e.getDefaultMessage())
                 .findFirst()
                 .orElse("Error de validación");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -167,17 +171,72 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(ConstraintViolationException ex) {
         String mensaje = ex.getConstraintViolations().stream()
-                .map(violacion -> violacion.getMessage())
+                .map(violacion -> mensajeDeViolacion(ultimoNodo(violacion), violacion, violacion.getMessage()))
                 .findFirst()
                 .orElse("Error de validación");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ApiResponse<>(false, mensaje, null));
     }
 
+    private static String ultimoNodo(ConstraintViolation<?> violacion) {
+        String campo = null;
+        for (jakarta.validation.Path.Node nodo : violacion.getPropertyPath()) {
+            campo = nodo.getName();
+        }
+        return campo;
+    }
+
+    private static String mensajeDeViolacion(String campo, ConstraintViolation<?> violacion, String mensajeActual) {
+        String plantilla = violacion.getMessageTemplate();
+        boolean mensajePropio = plantilla == null
+                || !(plantilla.startsWith("{jakarta.validation.") || plantilla.startsWith("{org.hibernate.validator."));
+        if (mensajePropio || campo == null) {
+            return mensajeActual;
+        }
+        String regla = switch (violacion.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName()) {
+            case "NotNull", "NotBlank", "NotEmpty" -> "es obligatorio";
+            case "Size", "Length" -> "tiene una longitud no permitida";
+            case "Min", "Max", "DecimalMin", "DecimalMax", "Range", "Digits" -> "tiene un valor fuera del rango permitido";
+            case "Positive", "PositiveOrZero" -> "debe ser mayor que cero";
+            case "Negative", "NegativeOrZero" -> "debe ser menor que cero";
+            case "Email" -> "no es un correo electrónico válido";
+            case "Pattern" -> "tiene un formato o caracteres no permitidos";
+            case "Past", "PastOrPresent" -> "debe ser una fecha pasada";
+            case "Future", "FutureOrPresent" -> "debe ser una fecha de hoy o posterior";
+            default -> "no tiene un valor válido";
+        };
+        return "El dato '" + campo + "' " + regla + ". Revíselo y vuelva a intentarlo.";
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleBodyNotReadable(HttpMessageNotReadableException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new ApiResponse<>(false, "El cuerpo de la solicitud no tiene el formato esperado", null));
+                .body(new ApiResponse<>(false, mensajeDeCuerpoNoLegible(ex), null));
+    }
+
+    private static String mensajeDeCuerpoNoLegible(HttpMessageNotReadableException ex) {
+        if (ex.getCause() instanceof JsonMappingException mapeo) {
+            String campo = mapeo.getPath().stream()
+                    .map(JsonMappingException.Reference::getFieldName)
+                    .filter(java.util.Objects::nonNull)
+                    .reduce((anterior, ultimo) -> ultimo)
+                    .orElse(null);
+            if (campo != null) {
+                return "El dato '" + campo + "' no tiene un formato válido. Revíselo y vuelva a intentarlo"
+                        + (esErrorDeFechaOHora(mapeo) ? " (las horas se escriben como 08:30 y las fechas como 2026-12-31)" : "")
+                        + ".";
+            }
+        }
+        return "Los datos enviados están incompletos o mal formados. Revíselos y vuelva a intentarlo";
+    }
+
+    private static boolean esErrorDeFechaOHora(Throwable error) {
+        for (Throwable actual = error; actual != null; actual = actual.getCause() == actual ? null : actual.getCause()) {
+            if (actual instanceof java.time.format.DateTimeParseException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(MultipartException.class)

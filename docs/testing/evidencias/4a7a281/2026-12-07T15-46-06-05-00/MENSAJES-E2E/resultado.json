@@ -1,0 +1,112 @@
+{
+  "ejecucion": "MENSAJES-E2E",
+  "fechaHora": "2026-12-07T15:46:06-05:00",
+  "caso": "CP-RNF06-02",
+  "repite": "docs/testing/evidencias/ca3b7cb/2026-12-07T10-15-30-05-00/MENSAJES-E2E/resultado.json",
+  "entorno": "API local con el código de la rama mejora/mensaje-formato-invalido (sobre main, cambios sin fusionar), base PostgreSQL local desechable y clínica de prueba con aviso de privacidad publicado a mitad de la ejecución",
+  "muestras": [
+    {
+      "operacion": "Alta de horario sin fecha ni día de la semana",
+      "http": 400,
+      "mensaje": "Indique la fecha del turno o el día de la semana en que se repite",
+      "detalle": null,
+      "esperado": "Indica qué falta y cómo corregirlo",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Alta de horario con la hora de fin anterior a la de inicio",
+      "http": 400,
+      "mensaje": "La hora de fin debe ser posterior a la hora de inicio",
+      "detalle": null,
+      "esperado": "Indica qué falta y cómo corregirlo",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Alta de horario con la hora mal escrita («8am»)",
+      "http": 400,
+      "mensaje": "El dato 'horaInicio' no tiene un formato válido. Revíselo y vuelva a intentarlo (las horas se escriben como 08:30 y las fechas como 2026-12-31).",
+      "detalle": null,
+      "esperado": "Nombra el dato y dice cómo escribirlo",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Alta de horario con la hora de fin mal escrita («mediodía»)",
+      "http": 400,
+      "mensaje": "El dato 'horaFin' no tiene un formato válido. Revíselo y vuelva a intentarlo (las horas se escriben como 08:30 y las fechas como 2026-12-31).",
+      "detalle": null,
+      "esperado": "Nombra el dato y dice cómo escribirlo",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Registrar cliente sin tipo de documento (regla sin mensaje propio)",
+      "http": 400,
+      "mensaje": "El dato 'tipoDocumento' es obligatorio. Revíselo y vuelva a intentarlo.",
+      "detalle": null,
+      "esperado": "Nombra el dato y dice que es obligatorio, en español",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Registrar cliente sin tipo de documento con navegador en inglés",
+      "http": 400,
+      "mensaje": "El dato 'tipoDocumento' es obligatorio. Revíselo y vuelva a intentarlo.",
+      "detalle": null,
+      "esperado": "Sigue en español",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Alta de empleado cuando el aviso de privacidad no está publicado",
+      "http": 422,
+      "mensaje": "La clínica aún no publicó su aviso de privacidad. Publícalo en Configuración > Aviso de privacidad antes de registrar personas.",
+      "detalle": null,
+      "esperado": "Mensaje claro y no un error interno",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Registrar cliente con un correo ya usado",
+      "http": 400,
+      "mensaje": "Este cliente ya está registrado y activo en esta empresa. Búsquelo en la lista de clientes para editar su ficha",
+      "esperado": "Indica qué ocurrió y qué hacer",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Registrar cliente con un documento ya usado",
+      "http": 400,
+      "mensaje": "Este cliente ya está registrado y activo en esta empresa. Búsquelo en la lista de clientes para editar su ficha",
+      "esperado": "Indica qué ocurrió y qué hacer",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Actualización administrativa de empleado cambiando el correo",
+      "http": 400,
+      "mensaje": "El correo de acceso no se cambia desde este formulario. Deje el correo actual y use la opción «Cambiar correo de acceso» del menú de la persona",
+      "esperado": "Indica qué ocurrió y cómo continuar",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Actualización administrativa de empleado con teléfono inválido",
+      "http": 400,
+      "mensaje": "El telefono debe contener 9 digitos numericos",
+      "esperado": "Indica qué corregir",
+      "resultado": "Comprensible"
+    },
+    {
+      "operacion": "Actualización administrativa de empleado asignando el rol de administrador desde la clínica",
+      "http": 403,
+      "mensaje": "Solo la plataforma puede asignar el rol de administrador",
+      "esperado": "Indica por qué no se permite",
+      "resultado": "Comprensible"
+    }
+  ],
+  "cambiosProbados": [
+    "Una hora mal escrita («8am», «mediodía») ahora nombra el dato y dice cómo escribirlo; antes respondía «El cuerpo de la solicitud no tiene el formato esperado».",
+    "Una regla de validación sin mensaje propio (tipo de documento obligatorio) ahora nombra el dato y está en español aunque el navegador pida inglés; antes devolvía «no debe ser nulo» o «must not be null» sin decir qué dato."
+  ],
+  "pruebasAutomaticas": "Suite completa del back-end: 1880 pruebas, 0 fallos, 0 errores, 26 omitidas. Nuevas: 2 en EntradaInvalidaNoEsErrorInternoTest y 3 en ValidacionConMensajeGenericoTest.",
+  "limites": [
+    "No se ejecutó sobre el entorno desplegado: los cambios aún no están publicados. Un envío rechazado no modifica datos, por lo que se podrá repetir allí sin riesgo después de publicar.",
+    "El formulario de horarios sigue verificado con pruebas unitarias del componente, no con una prueba E2E del navegador.",
+    "La actualización de empleado sin cambiar el correo (línea base) no se logró guardar con el rol de la clínica de prueba; se documenta el 403 que sí se obtuvo.",
+    "No se auditaron todos los mensajes del sistema: se corrigió la clase de defecto (validación sin mensaje y formato ilegible) para todos los formularios, pero las reglas con mensaje propio no se revisaron una por una."
+  ],
+  "resultado": "Cumple en local; pendiente repetir en el entorno desplegado tras publicar"
+}
