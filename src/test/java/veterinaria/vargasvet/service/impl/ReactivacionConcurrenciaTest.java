@@ -139,7 +139,8 @@ class ReactivacionConcurrenciaTest {
                     mock(veterinaria.vargasvet.service.AccountClosureGuard.class),
                     mock(veterinaria.vargasvet.service.AdministratorProtection.class),
                     mock(veterinaria.vargasvet.service.AccessRestoredNotifier.class),
-                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class));
+                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class),
+                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ProcedenciaDatosService.class));
             ReflectionTestUtils.setField(apoderadoService, "entityManager", entityManager);
             MascotaServiceImpl mascotaService = new MascotaServiceImpl(
                     mascotaRepository, apoderadoRepository, citaRepository,

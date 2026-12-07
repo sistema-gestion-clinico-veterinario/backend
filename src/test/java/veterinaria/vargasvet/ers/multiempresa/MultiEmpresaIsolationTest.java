@@ -216,7 +216,8 @@ class MultiEmpresaIsolationTest {
                 accountClosureGuard,
                 new veterinaria.vargasvet.service.AdministratorProtection(usuarioPorRolRepository, companyMembershipService, companyRepository),
                 mock(veterinaria.vargasvet.service.AccessRestoredNotifier.class),
-                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class));
+                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class),
+                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ProcedenciaDatosService.class));
 
         org.springframework.test.util.ReflectionTestUtils.setField(empleadoService, "entityManager", entityManager);
         org.springframework.test.util.ReflectionTestUtils.setField(apoderadoService, "entityManager", entityManager);

@@ -21,12 +21,14 @@ import veterinaria.vargasvet.dto.response.CentroLegalPublicoResponse;
 import veterinaria.vargasvet.dto.response.ConsentimientoEstadoResponse;
 import veterinaria.vargasvet.dto.response.DocumentoCentroLegalResponse;
 import veterinaria.vargasvet.dto.response.LegalDocumentDTO;
+import veterinaria.vargasvet.dto.response.ProcedenciaDatoResponse;
 import veterinaria.vargasvet.dto.response.VistaPreviaAvisoResponse;
 import veterinaria.vargasvet.security.ClientIpResolver;
 import veterinaria.vargasvet.security.SecurityUtils;
 import veterinaria.vargasvet.service.AvisoPrivacidadService;
 import veterinaria.vargasvet.service.ConsentimientoDatosService;
 import veterinaria.vargasvet.service.LegalDocumentService;
+import veterinaria.vargasvet.service.ProcedenciaDatosService;
 
 import java.util.List;
 
@@ -38,6 +40,7 @@ public class PrivacidadController {
     private final ConsentimientoDatosService consentimientoService;
     private final ClientIpResolver clientIpResolver;
     private final LegalDocumentService legalDocumentService;
+    private final ProcedenciaDatosService procedenciaDatosService;
 
     @GetMapping("/public/privacidad/{slug}")
     public ResponseEntity<ApiResponse<AvisoPublicoResponse>> avisoPublico(
@@ -165,6 +168,15 @@ public class PrivacidadController {
         Integer usuarioId = consentimientoService.usuarioIdDelCliente(id, companyId);
         return ResponseEntity.ok(new ApiResponse<>(true, "Estado de privacidad del cliente",
                 consentimientoService.estado(usuarioId, companyId, AudienciaAvisoPrivacidad.PROPIETARIOS_Y_AUTORIZADOS)));
+    }
+
+    @GetMapping("/clients/guardians/{id}/procedencia")
+    @PreAuthorize("@accesoValidator.can('VISTA_CLIENTES', 'LEER')")
+    public ResponseEntity<ApiResponse<List<ProcedenciaDatoResponse>>> procedenciaDelCliente(@PathVariable Long id) {
+        Integer companyId = SecurityUtils.getCurrentCompanyId();
+        Integer usuarioId = consentimientoService.usuarioIdDelCliente(id, companyId);
+        return ResponseEntity.ok(new ApiResponse<>(true, "Procedencia de los datos del cliente",
+                procedenciaDatosService.listar(usuarioId, companyId)));
     }
 
     @PostMapping("/clients/guardians/{id}/privacidad/enterado")

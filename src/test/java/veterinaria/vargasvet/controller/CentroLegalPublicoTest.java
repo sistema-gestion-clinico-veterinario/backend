@@ -26,7 +26,8 @@ class CentroLegalPublicoTest {
         AvisoPrivacidadService avisos = mock(AvisoPrivacidadService.class);
         LegalDocumentService legales = mock(LegalDocumentService.class);
         PrivacidadController controller = new PrivacidadController(avisos,
-                mock(ConsentimientoDatosService.class), mock(ClientIpResolver.class), legales);
+                mock(ConsentimientoDatosService.class), mock(ClientIpResolver.class), legales,
+                mock(veterinaria.vargasvet.service.ProcedenciaDatosService.class));
         LocalDateTime ahora = LocalDateTime.of(2026, 10, 19, 10, 0);
         when(avisos.publico("patitas", AudienciaAvisoPrivacidad.PROPIETARIOS_Y_AUTORIZADOS))
                 .thenReturn(new AvisoPublicoResponse("Clínica Patitas", "logo.webp", "#0891b2",
@@ -55,7 +56,8 @@ class CentroLegalPublicoTest {
         AvisoPrivacidadService avisos = mock(AvisoPrivacidadService.class);
         LegalDocumentService legales = mock(LegalDocumentService.class);
         PrivacidadController controller = new PrivacidadController(avisos,
-                mock(ConsentimientoDatosService.class), mock(ClientIpResolver.class), legales);
+                mock(ConsentimientoDatosService.class), mock(ClientIpResolver.class), legales,
+                mock(veterinaria.vargasvet.service.ProcedenciaDatosService.class));
         LocalDateTime fecha = LocalDateTime.of(2026, 9, 1, 8, 0);
         when(avisos.publico("patitas", AudienciaAvisoPrivacidad.TRABAJADORES_Y_USUARIOS, 1))
                 .thenReturn(new AvisoPublicoResponse("Clínica Patitas", null, null,

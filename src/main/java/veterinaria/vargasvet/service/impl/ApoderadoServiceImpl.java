@@ -78,6 +78,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
     private final veterinaria.vargasvet.service.AdministratorProtection administratorProtection;
     private final veterinaria.vargasvet.service.AccessRestoredNotifier accessRestoredNotifier;
     private final veterinaria.vargasvet.service.ConsentimientoDatosService consentimientoDatosService;
+    private final veterinaria.vargasvet.service.ProcedenciaDatosService procedenciaDatosService;
 
     @Value("${app.frontend.login-url}")
     private String loginUrl;
@@ -234,6 +235,8 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         consentimientoDatosService.registrarAlta(savedUser, companyIdToUse,
                 veterinaria.vargasvet.domain.enums.AudienciaAvisoPrivacidad.PROPIETARIOS_Y_AUTORIZADOS,
                 dto.getConsentimientoRecordatorios(), SecurityUtils.getCurrentUserId());
+        procedenciaDatosService.registrar(savedUser, companyIdToUse, veterinaria.vargasvet.domain.enums.EventoProcedencia.ALTA,
+                datosRecibidos(dto));
 
         // El alta del cliente solo registra sus datos. La invitacion para configurar
         // el acceso se envia cuando la clinica registra su primera mascota. De este
@@ -250,6 +253,23 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         profileDTO.setTelefono(contactoService.telefono(savedUser.getId(), companyIdToUse));
         profileDTO.setDireccion(contactoService.direccion(savedUser.getId(), companyIdToUse));
         return profileDTO;
+    }
+
+    static List<String> datosRecibidos(ApoderadoRequest dto) {
+        java.util.Map<String, Object> campos = new java.util.LinkedHashMap<>();
+        campos.put("nombre", dto.getNombre());
+        campos.put("apellido", dto.getApellido());
+        campos.put("correo", dto.getEmail());
+        campos.put("tipo_documento", dto.getTipoDocumento());
+        campos.put("numero_documento", dto.getNumeroDocumento());
+        campos.put("genero", dto.getGenero());
+        campos.put("fecha_nacimiento", dto.getFechaNacimiento());
+        campos.put("telefono", dto.getTelefono());
+        campos.put("direccion", dto.getDireccion());
+        campos.put("referencias", dto.getReferencias());
+        campos.put("observaciones", dto.getObservaciones());
+        return campos.entrySet().stream().filter(e -> e.getValue() != null && !e.getValue().toString().isBlank())
+                .map(java.util.Map.Entry::getKey).toList();
     }
 
     @Override
@@ -424,6 +444,8 @@ public class ApoderadoServiceImpl implements ApoderadoService {
 
         apoderado.setUpdatedAt(veterinaria.vargasvet.util.AppClock.now());
         apoderadoRepository.save(apoderado);
+        procedenciaDatosService.registrar(usuario, apoderadoCompanyId,
+                veterinaria.vargasvet.domain.enums.EventoProcedencia.ACTUALIZACION, datosRecibidos(dto));
 
         auditLogService.log(
             "ACTUALIZAR_APODERADO",
