@@ -163,6 +163,17 @@ class Conexiones(unittest.TestCase):
         r = ri.analizar_conexiones(filas)
         self.assertEqual((r['escucha_max'], r['escucha_final'], r['total_max']), (2, 1, 13))
 
+    def test_separa_las_conexiones_del_laboratorio_de_las_de_las_instancias(self):
+        filas = ['100|sv-despues|10', '100|sv-despues-2|10', '100|vetsoft-tiempo-real-aaaa1111|1', '100|vetsoft-tiempo-real-bbbb2222|1',
+                 '100|psql|2', '105|sv-despues|10', '105|sv-despues-2|9', '105|vetsoft-tiempo-real-aaaa1111|1', '105|(sin nombre)|1']
+        r = ri.analizar_conexiones(filas)
+        self.assertEqual((r['total_max'], r['laboratorio_max'], r['aplicacion_max']), (24, 2, 22))
+        self.assertEqual(r['pool_por_instancia_max'], {'sv-despues': 10, 'sv-despues-2': 10})
+
+    def test_sin_nombre_de_pool_las_cuenta_como_instancias_y_no_como_laboratorio(self):
+        r = ri.analizar_conexiones(['100|PostgreSQL JDBC Driver|20', '100|psql|1'])
+        self.assertEqual((r['aplicacion_max'], r['laboratorio_max'], r['pool_por_instancia_max']), (20, 1, {}))
+
     def test_sin_datos(self):
         self.assertIsNone(ri.analizar_conexiones([]))
         self.assertIsNone(ri.analizar_conexiones(['100|x|no-numero']))

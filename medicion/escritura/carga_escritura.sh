@@ -414,7 +414,7 @@ iniciar_backend() {
   docker rm -f "$nombre" > /dev/null 2>&1 || true
   docker run -d --name "$nombre" --network sv-net $pin --cpus "$cpus" --memory "$mem" --memory-swap "$mem" -p "127.0.0.1:$puerto:8080" \
     -e DATABASE_URL="jdbc:postgresql://sv-pg:5432/$v" -e DB_USERNAME=postgres -e DB_PASSWORD="$PGPASS" -e DB_SSL_MODE=disable \
-    -e DB_POOL_MAX_SIZE="$POOL" -e DB_POOL_MIN_IDLE=2 -e JPA_DDL_AUTO="$ddl" -e FLYWAY_ENABLED=false \
+    -e DB_POOL_MAX_SIZE="$POOL" -e DB_POOL_MIN_IDLE=2 -e DB_APPLICATION_NAME="$nombre" -e JPA_DDL_AUTO="$ddl" -e FLYWAY_ENABLED=false \
     -e "JWT_PRIVATE_KEY=${JWT_PRIVADA_LAB:-file:/app/keys/private_key.pem}" -e "JWT_PUBLIC_KEY=${JWT_PUBLICA_LAB:-file:/app/keys/public_key.pem}" \
     -e SUPABASE_URL=http://supabase-desactivado.local -e SUPABASE_SERVICE_ROLE_KEY=desactivado -e SUPABASE_BUCKET=desactivado \
     -e MAIL_HOST=sv-correo -e MAIL_PORT=2525 -e MAIL_USERNAME=desactivado -e MAIL_PASSWORD=desactivado -e MAIL_FROM=medicion@softvet.local \

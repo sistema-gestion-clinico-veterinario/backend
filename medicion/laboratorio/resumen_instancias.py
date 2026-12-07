@@ -11,6 +11,8 @@ RE_PETICION = re.compile(
     r'^(?P<ts>\S+) \S+:\d+ \[[^\]]+\] \S+ (?P<back>[^/ ]+)/(?P<srv>\S+) [-\d]+/[-\d]+/[-\d]+/[-\d]+/[-\d]+ (?P<st>-?\d+) ')
 RE_TRANSICION = re.compile(r'^(?P<ts>\S+) .*Server (?P<back>[^/ ]+)/(?P<srv>\S+) is (?P<estado>DOWN|UP)\b')
 RE_ESCUCHA = re.compile(r'^vetsoft-tiempo-real-')
+RE_DEL_LABORATORIO = re.compile(r'^(psql|(sin nombre))')
+RE_POOL_NOMBRADO = re.compile(r'^sv-')
 RE_BLOQUEO_TOMADO = re.compile(r"Locked '([^']+)'")
 RE_TAREA_SALTADA = re.compile(r"Not executing '([^']+)'")
 TOLERANCIA_S = 1.5
@@ -152,20 +154,31 @@ def analizar_bloqueos(lineas):
 
 
 def analizar_conexiones(lineas):
-    por_instante = defaultdict(lambda: {'escucha': 0, 'total': 0})
+    por_instante = defaultdict(lambda: {'escucha': 0, 'total': 0, 'laboratorio': 0, 'por_nombre': defaultdict(int)})
     for linea in lineas:
         partes = linea.split('|')
         if len(partes) < 3 or not partes[2].strip().isdigit():
             continue
         instante, nombre, cantidad = partes[0], partes[1], int(partes[2])
         por_instante[instante]['total'] += cantidad
+        por_instante[instante]['por_nombre'][nombre] += cantidad
         if RE_ESCUCHA.match(nombre):
             por_instante[instante]['escucha'] += cantidad
+        elif RE_DEL_LABORATORIO.match(nombre):
+            por_instante[instante]['laboratorio'] += cantidad
     if not por_instante:
         return None
+    por_instancia = defaultdict(int)
+    for v in por_instante.values():
+        for nombre, cantidad in v['por_nombre'].items():
+            if RE_POOL_NOMBRADO.match(nombre):
+                por_instancia[nombre] = max(por_instancia[nombre], cantidad)
     return {'escucha_max': max(v['escucha'] for v in por_instante.values()),
             'escucha_final': por_instante[max(por_instante)]['escucha'],
-            'total_max': max(v['total'] for v in por_instante.values())}
+            'total_max': max(v['total'] for v in por_instante.values()),
+            'laboratorio_max': max(v['laboratorio'] for v in por_instante.values()),
+            'aplicacion_max': max(v['total'] - v['laboratorio'] for v in por_instante.values()),
+            'pool_por_instancia_max': dict(sorted(por_instancia.items()))}
 
 
 def a_mib(texto):
@@ -285,11 +298,13 @@ def a_markdown(filas):
             for tarea, r in sorted(tareas.items()):
                 L.append(f"| {f['etiqueta']} | {tarea} | {instancia} | {r['ejecuto']} | {r['se_salto']} |")
     L += ['', '## Conexiones a la base', '',
-          '| Escenario | Instancias | Conexiones de escucha, máximo | Conexiones de escucha al final | Conexiones totales, máximo |', '|---|---|---|---|---|']
+          'Las conexiones de las instancias se separan de las del propio laboratorio (el muestreo con psql). Si el pool lleva nombre, se cuenta por instancia.', '',
+          '| Escenario | Instancias | Conexiones de escucha, máximo | Conexiones de escucha al final | Conexiones totales, máximo | De ellas, del laboratorio (psql) | De las instancias, máximo | Pool por instancia, máximo |', '|---|---|---|---|---|---|---|---|']
     for f in filas:
         c = f['conexiones']
         if c:
-            L.append(f"| {f['etiqueta']} | {f['instancias']} | {c['escucha_max']} | {c['escucha_final']} | {c['total_max']} |")
+            pool = ', '.join(f'{n}: {k}' for n, k in c['pool_por_instancia_max'].items()) or 'sin nombre (controlador por defecto)'
+            L.append(f"| {f['etiqueta']} | {f['instancias']} | {c['escucha_max']} | {c['escucha_final']} | {c['total_max']} | {c['laboratorio_max']} | {c['aplicacion_max']} | {pool} |")
     L += ['', '## Costo en reposo (antes de la carga)', '',
           '| Escenario | Instancias | CPU media por instancia (%) | Memoria media por instancia (MiB) | Sentencias SQL por segundo |', '|---|---|---|---|---|']
     for f in filas:
