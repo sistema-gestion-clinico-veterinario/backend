@@ -12,7 +12,9 @@ public enum TipoDescarga {
     REPORTE_CLINICO_PDF("Reportes", "DESCARGAR_REPORTE_PDF", "descargó el reporte clínico en PDF"),
     REPORTE_CLINICO_EXCEL("Reportes", "DESCARGAR_REPORTE_EXCEL", "descargó el reporte clínico en Excel"),
     REPORTE_VENTAS_PRODUCTOS_PDF("Reportes", "DESCARGAR_REPORTE_VENTAS_PDF", "descargó el reporte de ventas y productos en PDF"),
-    REPORTE_VENTAS_PRODUCTOS_EXCEL("Reportes", "DESCARGAR_REPORTE_VENTAS_EXCEL", "descargó el reporte de ventas y productos en Excel");
+    REPORTE_VENTAS_PRODUCTOS_EXCEL("Reportes", "DESCARGAR_REPORTE_VENTAS_EXCEL", "descargó el reporte de ventas y productos en Excel"),
+    MASCOTAS_EXCEL("Mascotas", "DESCARGAR_EXCEL_MASCOTAS", "descargó el listado de mascotas en Excel"),
+    SINTESIS_CLINICA_IA_WORD("Historias Clínicas", "DESCARGAR_SINTESIS_CLINICA_IA", "descargó la síntesis clínica asistida por IA en Word");
 
     private final String modulo;
     private final String accion;

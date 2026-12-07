@@ -5,6 +5,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.security.access.AccessDeniedException;
 import veterinaria.vargasvet.domain.entity.AlertaDescargaMasiva;
+import veterinaria.vargasvet.domain.enums.TipoDescarga;
 import veterinaria.vargasvet.repository.AlertaDescargaMasivaRepository;
 import veterinaria.vargasvet.repository.AuditLogRepository;
 import veterinaria.vargasvet.repository.UsuarioRepository;
@@ -173,6 +174,19 @@ class DescargasMasivasServiceTest {
             seguridad.when(SecurityUtils::getCurrentCompanyId).thenReturn(null);
 
             assertThatThrownBy(() -> servicio.listar(false)).isInstanceOf(AccessDeniedException.class);
+        }
+    }
+
+    @Test
+    void elListadoDeMascotasYLaSintesisDeIaCuentanComoDescargas() {
+        assertThat(DescargasMasivasService.ACCIONES_DE_DESCARGA).contains(
+                TipoDescarga.MASCOTAS_EXCEL.getAccion(), TipoDescarga.SINTESIS_CLINICA_IA_WORD.getAccion());
+    }
+
+    @Test
+    void todasLasDescargasDelCatalogoCuentanParaLaAlerta() {
+        for (TipoDescarga tipo : TipoDescarga.values()) {
+            assertThat(DescargasMasivasService.ACCIONES_DE_DESCARGA).contains(tipo.getAccion());
         }
     }
 }
