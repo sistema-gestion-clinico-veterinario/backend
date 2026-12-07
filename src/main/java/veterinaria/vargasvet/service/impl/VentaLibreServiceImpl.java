@@ -1,6 +1,8 @@
 package veterinaria.vargasvet.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import veterinaria.vargasvet.domain.entity.Apoderado;
@@ -127,7 +129,8 @@ public class VentaLibreServiceImpl implements VentaLibreService {
 
         cajaService.registrarIngresoPorVentaLibre(
                 companyId, total, request.getMetodoPago(),
-                "Venta " + purchase.getNumeroVenta() + (clienteNombre != null ? " - " + clienteNombre : " - Cliente de mostrador"));
+                "Venta " + purchase.getNumeroVenta() + (clienteNombre != null ? " - " + clienteNombre : " - Cliente de mostrador"),
+                purchase.getId());
 
         auditLogService.log(
                 companyId,
@@ -137,6 +140,45 @@ public class VentaLibreServiceImpl implements VentaLibreService {
         );
 
         return toResponse(purchase, detalles, clienteNombre, cambio);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VentaLibreResponse obtenerPorId(Long id) {
+        Purchase compra = (SecurityUtils.isSuperAdmin()
+                ? purchaseRepository.findById(id)
+                : purchaseRepository.findByIdAndCompanyId(id, SecurityUtils.getCurrentCompanyId()))
+                .filter(p -> p.getTipoPurchase() == TipoPurchase.TIENDA)
+                .orElseThrow(() -> new ResourceNotFoundException("Venta no encontrada"));
+        return aRespuesta(compra, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<VentaLibreResponse> listar(Integer companyIdParam, java.time.LocalDate desde, java.time.LocalDate hasta,
+                                           int page, int size) {
+        Integer companyId = resolverCompanyId(companyIdParam);
+        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)));
+        return purchaseRepository.buscarVentas(companyId, TipoPurchase.TIENDA,
+                        desde != null ? desde.atStartOfDay() : null,
+                        hasta != null ? hasta.atTime(java.time.LocalTime.MAX) : null,
+                        pageable)
+                .map(compra -> aRespuesta(compra, false));
+    }
+
+    private VentaLibreResponse aRespuesta(Purchase compra, boolean conItems) {
+        String clienteNombre = compra.getCliente() != null
+                ? (compra.getCliente().getNombre() + " " + compra.getCliente().getApellido()).trim()
+                : compra.getClienteNombreWalkin();
+        BigDecimal cambio = compra.getMetodoPago() == MetodoPago.EFECTIVO && compra.getMontoRecibido() != null
+                && compra.getMontoRecibido().compareTo(compra.getTotal()) > 0
+                ? compra.getMontoRecibido().subtract(compra.getTotal()) : null;
+        List<VentaLibreDetalle> detalles = conItems ? ventaLibreDetalleRepository.findByPurchaseId(compra.getId()) : List.of();
+        VentaLibreResponse respuesta = toResponse(compra, detalles, clienteNombre, cambio);
+        if (!conItems) {
+            respuesta.setItems(null);
+        }
+        return respuesta;
     }
 
     private String generarNumeroVenta() {

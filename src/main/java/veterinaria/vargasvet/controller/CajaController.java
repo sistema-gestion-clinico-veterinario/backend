@@ -14,7 +14,9 @@ import veterinaria.vargasvet.dto.response.ResumenCajaResponse;
 import veterinaria.vargasvet.dto.request.DetalleCuentaRequest;
 import veterinaria.vargasvet.dto.response.CuentaCitaResponse;
 import veterinaria.vargasvet.service.AuditLogService;
+import veterinaria.vargasvet.dto.response.ComprobanteOperacionResponse;
 import veterinaria.vargasvet.service.CajaService;
+import veterinaria.vargasvet.service.ComprobanteOperacionService;
 import veterinaria.vargasvet.service.CuentaCitaService;
 import veterinaria.vargasvet.dto.request.AperturaCajaRequest;
 import veterinaria.vargasvet.dto.request.ArqueoCajaRequest;
@@ -29,6 +31,7 @@ public class CajaController {
 
     private final CajaService cajaService;
     private final CuentaCitaService cuentaCitaService;
+    private final ComprobanteOperacionService comprobanteOperacionService;
     private final AuditLogService auditLogService;
 
     @GetMapping("/sesion")
@@ -122,6 +125,13 @@ public class CajaController {
         Page<MovimientoCajaResponse> movimientos = cajaService.listar(companyId, desde, hasta, page, size);
         auditLogService.log(companyId, "CONSULTAR_CAJA", "Facturación", "Consultó los movimientos de caja.");
         return ResponseEntity.ok(new ApiResponse<>(true, "Movimientos obtenidos", movimientos));
+    }
+
+    @GetMapping("/movimientos/{movimientoId}/comprobante")
+    @PreAuthorize("@accesoValidator.can('VISTA_CAJA', 'LEER')")
+    public ResponseEntity<ApiResponse<ComprobanteOperacionResponse>> comprobanteDelMovimiento(@PathVariable Long movimientoId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Comprobante recuperado con éxito",
+                comprobanteOperacionService.porMovimiento(movimientoId)));
     }
 
     @GetMapping("/resumen")

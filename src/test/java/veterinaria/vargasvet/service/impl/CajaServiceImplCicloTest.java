@@ -268,4 +268,17 @@ class CajaServiceImplCicloTest {
         verify(movimientoRepo, never()).save(any());
         verify(sesionCajaRepository, never()).findFirstByCajaIdAndEstado(anyLong(), any());
     }
+
+    @Test
+    void elIngresoGuardaElVinculoConLaVentaParaPoderVerSuComprobante() {
+        SesionCaja s = abierta("100.00");
+        caja3Abierta(s);
+
+        service.registrarIngresoPorVentaLibre(7, new BigDecimal("25.00"), MetodoPago.EFECTIVO, "Venta VL-20261206-ABC123 - Cliente de mostrador", 77L);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(veterinaria.vargasvet.domain.entity.MovimientoCaja.class);
+        verify(movimientoRepo).save(captor.capture());
+        assertThat(captor.getValue().getPurchaseId()).isEqualTo(77L);
+        assertThat(captor.getValue().getSesionCajaId()).isEqualTo(55L);
+    }
 }

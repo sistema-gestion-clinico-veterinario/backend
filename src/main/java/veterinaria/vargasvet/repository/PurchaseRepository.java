@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import veterinaria.vargasvet.domain.entity.Purchase;
 import veterinaria.vargasvet.domain.enums.EstadoCita;
 import veterinaria.vargasvet.domain.enums.PaymentStatus;
+import veterinaria.vargasvet.domain.enums.ReceiptStatus;
 import veterinaria.vargasvet.domain.enums.MetodoPago;
 import veterinaria.vargasvet.domain.enums.TipoPurchase;
 
@@ -24,6 +25,18 @@ public interface PurchaseRepository extends JpaRepository<Purchase, Long> {
     Optional<Purchase> findByCompanyIdAndIdempotencyKey(Integer companyId, String idempotencyKey);
 
     Optional<Purchase> findByIdAndCompanyId(Long id, Integer companyId);
+
+    Optional<Purchase> findByNumeroVentaAndCompanyId(String numeroVenta, Integer companyId);
+
+    List<Purchase> findByCitaIdAndTipoPurchase(Long citaId, TipoPurchase tipoPurchase);
+
+    @Query("SELECT p FROM Purchase p WHERE p.company.id = :companyId AND p.tipoPurchase = :tipo "
+            + "AND (CAST(:desde AS timestamp) IS NULL OR p.createdAt >= :desde) "
+            + "AND (CAST(:hasta AS timestamp) IS NULL OR p.createdAt <= :hasta) "
+            + "ORDER BY p.createdAt DESC, p.id DESC")
+    Page<Purchase> buscarVentas(@Param("companyId") Integer companyId, @Param("tipo") TipoPurchase tipo,
+                                @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta,
+                                Pageable pageable);
 
     Optional<Purchase> findTopByCitaIdAndTipoPurchaseOrderByCreatedAtDesc(Long citaId, TipoPurchase tipoPurchase);
 
@@ -79,6 +92,7 @@ public interface PurchaseRepository extends JpaRepository<Purchase, Long> {
         LocalDateTime getCreatedAt();
         PaymentStatus getPaymentStatus();
         Long getCitaId();
+        ReceiptStatus getReceiptStatus();
         String getNumeroCita();
         EstadoCita getEstadoCita();
         String getMascotaNombre();
@@ -95,7 +109,7 @@ public interface PurchaseRepository extends JpaRepository<Purchase, Long> {
     }
 
     @Query("SELECT p.id AS id, p.metodoPago AS metodoPago, p.total AS total, p.montoRecibido AS montoRecibido, "
-            + "p.createdAt AS createdAt, p.paymentStatus AS paymentStatus, "
+            + "p.createdAt AS createdAt, p.paymentStatus AS paymentStatus, p.receiptStatus AS receiptStatus, "
             + "c.id AS citaId, c.numeroCita AS numeroCita, c.estado AS estadoCita, m.nombreCompleto AS mascotaNombre, "
             + "cu.id AS clienteUsuarioId, cu.nombre AS clienteNombre, cu.apellido AS clienteApellido, "
             + "s.nombre AS servicioNombre, "

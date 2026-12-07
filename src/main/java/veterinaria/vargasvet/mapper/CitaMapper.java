@@ -21,10 +21,18 @@ public class CitaMapper {
         
         if (cita.getMascota() != null) {
             response.setMascotaId(cita.getMascota().getId());
-            response.setMascotaNombre(cita.getMascota().getNombreCompleto());
+            boolean porRegistrar = Boolean.TRUE.equals(cita.getMascota().getDatosPendientes());
+            response.setDatosPendientes(porRegistrar);
+            response.setMascotaNombre(porRegistrar
+                    ? (cita.getReservaNombreMascota() == null || cita.getReservaNombreMascota().isBlank() ? "Mascota sin registrar" : cita.getReservaNombreMascota())
+                    : cita.getMascota().getNombreCompleto());
+            if (porRegistrar) {
+                response.setReservaNombreContacto(cita.getReservaNombreContacto());
+                response.setReservaTelefono(cita.getReservaTelefono());
+            }
             if (cita.getMascota().getApoderado() != null) {
                 response.setApoderadoId(cita.getMascota().getApoderado().getId());
-                if (cita.getMascota().getApoderado().getUser() != null) {
+                if (cita.getMascota().getApoderado().getUser() != null && !porRegistrar) {
                     response.setApoderadoNombre(cita.getMascota().getApoderado().getUser().getNombre() + " " + cita.getMascota().getApoderado().getUser().getApellido());
                     response.setApoderadoEmail(cita.getMascota().getApoderado().getUser().getEmail());
                 }
@@ -63,6 +71,7 @@ public class CitaMapper {
         }
 
         response.setEsEmergencia(cita.getEsEmergencia());
+        response.setFueraDeHorario(Boolean.TRUE.equals(cita.getFueraDeHorario()));
         response.setTotalServicio(cita.getTotalServicio());
         response.setMontoPagado(cita.getMontoPagado());
         response.setControlPreventivoIds(cita.getControlesPreventivos() == null ? List.of()

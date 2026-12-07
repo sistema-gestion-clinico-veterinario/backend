@@ -30,6 +30,7 @@ public class CitaController {
     private final CitaService citaService;
     private final AuditLogService auditLogService;
     private final AccesoValidator accesoValidator;
+    private final veterinaria.vargasvet.service.CitaReservaRapidaService reservaRapidaService;
 
     @GetMapping("/availability")
     public ResponseEntity<ApiResponse<List<String>>> getAdminDisponibilidad(
@@ -87,6 +88,22 @@ public class CitaController {
         CitaResponse response = citaService.createCita(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "Cita programada exitosamente", response));
+    }
+
+    @PostMapping("/quick-booking")
+    public ResponseEntity<ApiResponse<CitaResponse>> reservaRapida(@Valid @RequestBody veterinaria.vargasvet.dto.request.ReservaRapidaRequest request) {
+        accesoValidator.validarEscribir("VISTA_CITAS_AGENDA");
+        CitaResponse response = reservaRapidaService.reservar(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new ApiResponse<>(true, "Horario reservado. Faltan los datos del paciente", response));
+    }
+
+    @PatchMapping("/{id}/link-patient")
+    public ResponseEntity<ApiResponse<CitaResponse>> vincularPaciente(@PathVariable Long id,
+            @Valid @RequestBody veterinaria.vargasvet.dto.request.VincularPacienteRequest request) {
+        accesoValidator.validarModificar("VISTA_CITAS_AGENDA");
+        CitaResponse response = citaService.vincularPaciente(id, request.getMascotaId());
+        return ResponseEntity.ok(new ApiResponse<>(true, "Cita vinculada al paciente", response));
     }
 
     @PutMapping("/{id}")

@@ -14,9 +14,9 @@ import java.time.LocalDate;
 
 public interface CajaService {
 
-    void registrarIngresoPorCita(Cita cita, Integer companyId, java.math.BigDecimal monto, MetodoPago metodoPago);
+    void registrarIngresoPorCita(Cita cita, Integer companyId, java.math.BigDecimal monto, MetodoPago metodoPago, Long purchaseId);
 
-    void registrarIngresoPorVentaLibre(Integer companyId, java.math.BigDecimal monto, MetodoPago metodoPago, String descripcion);
+    void registrarIngresoPorVentaLibre(Integer companyId, java.math.BigDecimal monto, MetodoPago metodoPago, String descripcion, Long purchaseId);
 
     MovimientoCajaResponse registrarDevolucion(Long citaId);
 

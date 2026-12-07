@@ -211,7 +211,7 @@ class PagoServiceUnitTest {
 
         verify(citaRepository, never()).findByIdForUpdate(44L);
         verify(purchaseRepository, never()).save(any(Purchase.class));
-        verify(cajaService, never()).registrarIngresoPorCita(any(), any(), any(), any());
+        verify(cajaService, never()).registrarIngresoPorCita(any(), any(), any(), any(), any());
     }
 
     private PagoServiceImpl service() {
