@@ -12,7 +12,10 @@ import veterinaria.vargasvet.domain.entity.AuditLog;
 import veterinaria.vargasvet.dto.ApiResponse;
 import veterinaria.vargasvet.repository.AuditLogRepository;
 import veterinaria.vargasvet.security.SecurityUtils;
+import veterinaria.vargasvet.dto.AuditLogDTO;
 import veterinaria.vargasvet.service.AuditLogService;
+import veterinaria.vargasvet.service.AuditLogVista;
+import veterinaria.vargasvet.service.DescargasMasivasService;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,7 +38,9 @@ class AuditLogControllerTest {
 
     private final AuditLogService servicio = mock(AuditLogService.class);
     private final AuditLogRepository repositorio = mock(AuditLogRepository.class);
-    private final AuditLogController controlador = new AuditLogController(servicio, repositorio);
+    private final AuditLogVista vista = mock(AuditLogVista.class);
+    private final DescargasMasivasService descargasMasivas = mock(DescargasMasivasService.class);
+    private final AuditLogController controlador = new AuditLogController(servicio, descargasMasivas, repositorio, vista);
 
     private Page<AuditLog> pagina() {
         return new PageImpl<>(List.of());
@@ -44,11 +49,11 @@ class AuditLogControllerTest {
     private void comoAdministradorDeClinica(MockedStatic<SecurityUtils> seguridad, Integer empresa) {
         seguridad.when(SecurityUtils::isSuperAdmin).thenReturn(false);
         seguridad.when(SecurityUtils::getCurrentCompanyId).thenReturn(empresa);
-        seguridad.when(SecurityUtils::getCurrentUserEmail).thenReturn("ana@patitas.test");
+        seguridad.when(SecurityUtils::getCurrentUserId).thenReturn(55);
         seguridad.when(SecurityUtils::getCurrentRoleNames).thenReturn(List.of("ROLE_ADMIN"));
     }
 
-    private ResponseEntity<ApiResponse<Page<AuditLog>>> consultar(Integer empresa, String orden, boolean cargaInicial) {
+    private ResponseEntity<ApiResponse<Page<AuditLogDTO>>> consultar(Integer empresa, String orden, boolean cargaInicial) {
         return controlador.getLogs(empresa, null, null, null, null, null, 0, 20, orden, cargaInicial);
     }
 
@@ -91,7 +96,7 @@ class AuditLogControllerTest {
         when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
         try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
             seguridad.when(SecurityUtils::isSuperAdmin).thenReturn(true);
-            seguridad.when(SecurityUtils::getCurrentUserEmail).thenReturn("plataforma@vargasvet.test");
+            seguridad.when(SecurityUtils::getCurrentUserId).thenReturn(1);
             seguridad.when(SecurityUtils::getCurrentRoleNames).thenReturn(List.of("ROLE_SUPER_ADMIN"));
 
             consultar(3, "timestamp,desc", false);
@@ -111,7 +116,7 @@ class AuditLogControllerTest {
 
         verify(servicio).exportLogs(eq(7), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
         verify(servicio, never()).getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class));
-        verify(servicio).log(eq("EXPORTAR_AUDITORIA"), eq("Seguridad"), contains("ana@patitas.test"));
+        verify(servicio).log(eq("EXPORTAR_AUDITORIA"), eq("Seguridad"), contains("exportó el historial"));
     }
 
     @Test
@@ -131,7 +136,7 @@ class AuditLogControllerTest {
         when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
         try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
             comoAdministradorDeClinica(seguridad, 7);
-            when(repositorio.existsByUserEmailAndActionAndTimestampAfter(anyString(), anyString(), any()))
+            when(repositorio.existsByUserIdAndActionAndTimestampAfter(anyInt(), anyString(), any()))
                     .thenReturn(true);
 
             consultar(null, "userEmail,asc", false);
@@ -139,7 +144,7 @@ class AuditLogControllerTest {
 
         ArgumentCaptor<Pageable> paginacion = ArgumentCaptor.forClass(Pageable.class);
         verify(servicio).getLogs(any(), any(), any(), any(), any(), any(), paginacion.capture());
-        assertThat(paginacion.getValue().getSort().getOrderFor("userEmail").isAscending()).isTrue();
+        assertThat(paginacion.getValue().getSort().getOrderFor("userId").isAscending()).isTrue();
     }
 
     @Test
@@ -147,7 +152,7 @@ class AuditLogControllerTest {
         when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
         try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
             comoAdministradorDeClinica(seguridad, 7);
-            when(repositorio.existsByUserEmailAndActionAndTimestampAfter(anyString(), anyString(), any()))
+            when(repositorio.existsByUserIdAndActionAndTimestampAfter(anyInt(), anyString(), any()))
                     .thenReturn(true);
 
             controlador.getLogs(null, null, null, null, null, null, 0, 100000, "timestamp,desc", false);
@@ -161,42 +166,74 @@ class AuditLogControllerTest {
     @Test
     void auditarAlAuditorNoDependeDeLoQueEnvieElCliente() {
         when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
-        when(repositorio.existsByUserEmailAndActionAndTimestampAfter(anyString(), anyString(), any())).thenReturn(false);
+        when(repositorio.existsByUserIdAndActionAndTimestampAfter(anyInt(), anyString(), any())).thenReturn(false);
         try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
             comoAdministradorDeClinica(seguridad, 7);
 
             consultar(null, "timestamp,desc", false);
         }
 
-        verify(servicio).log(eq("ana@patitas.test"), anyString(), eq(7), isNull(),
-                eq("CONSULTA_AUDITORIA"), eq("Seguridad"), contains("ana@patitas.test"), isNull());
+        verify(servicio).log(eq(55), anyString(), eq(7), isNull(),
+                eq("CONSULTA_AUDITORIA"), eq("Seguridad"), contains("consultó el historial"), isNull());
     }
 
     @Test
     void dentroDeLaMismaSesionDeConsultaNoSeRepiteElRegistro() {
         when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
-        when(repositorio.existsByUserEmailAndActionAndTimestampAfter(anyString(), anyString(), any())).thenReturn(true);
+        when(repositorio.existsByUserIdAndActionAndTimestampAfter(anyInt(), anyString(), any())).thenReturn(true);
         try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
             comoAdministradorDeClinica(seguridad, 7);
 
             consultar(null, "timestamp,desc", false);
         }
 
-        verify(servicio, never()).log(anyString(), anyString(), anyInt(), any(), eq("CONSULTA_AUDITORIA"),
+        verify(servicio, never()).log(anyInt(), anyString(), anyInt(), any(), eq("CONSULTA_AUDITORIA"),
                 anyString(), anyString(), any());
     }
 
     @Test
     void laCargaInicialSiempreDejaRegistro() {
         when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
-        when(repositorio.existsByUserEmailAndActionAndTimestampAfter(anyString(), anyString(), any())).thenReturn(true);
+        when(repositorio.existsByUserIdAndActionAndTimestampAfter(anyInt(), anyString(), any())).thenReturn(true);
         try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
             comoAdministradorDeClinica(seguridad, 7);
 
             consultar(null, "timestamp,desc", true);
         }
 
-        verify(servicio).log(eq("ana@patitas.test"), anyString(), eq(7), isNull(),
+        verify(servicio).log(eq(55), anyString(), eq(7), isNull(),
                 eq("CONSULTA_AUDITORIA"), eq("Seguridad"), anyString(), isNull());
+    }
+
+    @Test
+    void elFiltroPorCorreoSeDelegaAlServicioQueLoConvierteEnIdentificadores() {
+        when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
+        try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
+            comoAdministradorDeClinica(seguridad, 7);
+
+            controlador.getLogs(null, "ana", null, null, null, null, 0, 20, "timestamp,desc", false);
+        }
+
+        verify(servicio).getLogs(eq(7), eq("ana"), isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    void laRespuestaMuestraElCorreoResueltoEnLecturaYNoElGuardadoEnElRegistro() {
+        AuditLog registro = AuditLog.builder().id(1L).userId(55).action("CREAR").module("Citas").build();
+        when(servicio.getLogs(any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(registro)));
+        when(vista.aDto(List.of(registro))).thenReturn(List.of(
+                AuditLogDTO.builder().id(1L).userId(55).userEmail("ana@patitas.test").build()));
+        try (MockedStatic<SecurityUtils> seguridad = mockStatic(SecurityUtils.class)) {
+            comoAdministradorDeClinica(seguridad, 7);
+
+            var respuesta = consultar(null, "timestamp,desc", false);
+
+            assertThat(respuesta.getBody().getData().getContent()).singleElement()
+                    .satisfies(dto -> {
+                        assertThat(dto.getUserId()).isEqualTo(55);
+                        assertThat(dto.getUserEmail()).isEqualTo("ana@patitas.test");
+                    });
+        }
     }
 }

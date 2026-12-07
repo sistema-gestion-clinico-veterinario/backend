@@ -247,8 +247,7 @@ public class EmailChangeService {
         sendAdministrativeNotice(usuario.getEmail(), usuario, company, newEmail, cancelToken);
 
         auditLogService.log(auditCompanyId, "SOLICITAR_CAMBIO_CORREO_ADMINISTRATIVO", "Seguridad",
-                "Un administrador solicitó cambiar el correo de " + fullName(usuario) + " (" + usuario.getEmail()
-                        + ") a " + newEmail + note);
+                "Un administrador solicitó cambiar el correo de " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario) + note);
         return AdministrativeResult.CONFIRMATION_PENDING;
     }
 
@@ -292,8 +291,8 @@ public class EmailChangeService {
             throw new MailDeliveryException(MAIL_FAILURE_MESSAGE);
         }
         auditLogService.log(auditCompanyId, "CORREGIR_CORREO_CUENTA_PENDIENTE", "Seguridad",
-                "Se corrigió el correo de la cuenta pendiente de " + fullName(usuario) + ": " + oldEmail
-                        + " → " + newEmail + (invite ? ". Se envió una invitación nueva" : ". Aún no se le envía invitación") + note);
+                "Se corrigió el correo de la cuenta pendiente de " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario)
+                        + (invite ? ". Se envió una invitación nueva" : ". Aún no se le envía invitación") + note);
         return invite ? AdministrativeResult.PENDING_ACCOUNT_CORRECTED_WITH_INVITATION
                 : AdministrativeResult.PENDING_ACCOUNT_CORRECTED;
     }
@@ -369,13 +368,12 @@ public class EmailChangeService {
         Usuario usuario = request.getUsuario();
         Company company = request.getCompany();
         emailChangeRequestRepository.delete(request);
-        auditLogService.log(usuario.getEmail(), "USER",
+        auditLogService.log(usuario.getId(), "USER",
                 company != null ? company.getId() : null,
                 company != null ? company.getName() : null,
                 "CANCELAR_CAMBIO_CORREO", "Seguridad",
                 "La persona que conserva el correo actual canceló la solicitud de cambio de correo de "
-                        + fullName(usuario) + " (" + usuario.getEmail() + ") a " + request.getNewEmail()
-                        + ", que no reconocía", null);
+                        + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario) + ", que no reconocía", null);
     }
 
     @Transactional
@@ -422,11 +420,11 @@ public class EmailChangeService {
         passwordResetTokenRepository.deleteByUsuario(usuario);
         emailChangeRequestRepository.delete(request);
 
-        auditLogService.log(usuario.getEmail(), "USER",
+        auditLogService.log(usuario.getId(), "USER",
                 company != null ? company.getId() : null,
                 company != null ? company.getName() : null,
                 "CONFIRMAR_CAMBIO_CORREO", "Seguridad",
-                "Se completó el cambio de correo de " + fullName(usuario) + ": " + oldEmail + " → " + usuario.getEmail()
+                "Se completó el cambio de correo de " + veterinaria.vargasvet.util.ReferenciaPersona.de(usuario)
                         + ". Se cerraron todas sus sesiones y se anularon sus enlaces de restablecimiento pendientes", null);
         sendCompletedNotice(oldEmail, usuario, company);
         return true;

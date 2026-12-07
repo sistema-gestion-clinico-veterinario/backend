@@ -17,14 +17,15 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     @Query("SELECT a FROM AuditLog a WHERE " +
             "(cast(:companyId as integer) IS NULL OR a.companyId = :companyId) AND " +
-            "(cast(:userEmail as string) IS NULL OR LOWER(CAST(a.userEmail AS string)) LIKE LOWER(CAST(CONCAT('%', cast(:userEmail as string), '%') AS string))) AND " +
+            "(:filtrarUsuario = false OR a.userId IN :usuarioIds) AND " +
             "(cast(:action as string) IS NULL OR a.action = :action) AND " +
             "(cast(:module as string) IS NULL OR a.module = :module) AND " +
             "(cast(:startDate as localdatetime) IS NULL OR a.timestamp >= :startDate) AND " +
             "(cast(:endDate as localdatetime) IS NULL OR a.timestamp <= :endDate)")
     Page<AuditLog> filterLogs(
             @Param("companyId") Integer companyId,
-            @Param("userEmail") String userEmail,
+            @Param("filtrarUsuario") boolean filtrarUsuario,
+            @Param("usuarioIds") java.util.Collection<Integer> usuarioIds,
             @Param("action") String action,
             @Param("module") String module,
             @Param("startDate") LocalDateTime startDate,
@@ -33,21 +34,24 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     @Query("SELECT a FROM AuditLog a WHERE " +
             "(cast(:companyId as integer) IS NULL OR a.companyId = :companyId) AND " +
-            "(cast(:userEmail as string) IS NULL OR LOWER(CAST(a.userEmail AS string)) LIKE LOWER(CAST(CONCAT('%', cast(:userEmail as string), '%') AS string))) AND " +
+            "(:filtrarUsuario = false OR a.userId IN :usuarioIds) AND " +
             "(cast(:action as string) IS NULL OR a.action = :action) AND " +
             "(cast(:module as string) IS NULL OR a.module = :module) AND " +
             "(cast(:startDate as localdatetime) IS NULL OR a.timestamp >= :startDate) AND " +
             "(cast(:endDate as localdatetime) IS NULL OR a.timestamp <= :endDate)")
     Slice<AuditLog> exportarLogs(
             @Param("companyId") Integer companyId,
-            @Param("userEmail") String userEmail,
+            @Param("filtrarUsuario") boolean filtrarUsuario,
+            @Param("usuarioIds") java.util.Collection<Integer> usuarioIds,
             @Param("action") String action,
             @Param("module") String module,
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate,
             Pageable pageable);
 
-    boolean existsByUserEmailAndActionAndTimestampAfter(String userEmail, String action, LocalDateTime desde);
+    boolean existsByUserIdAndActionAndTimestampAfter(Integer userId, String action, LocalDateTime desde);
+
+    long countByUserIdAndActionInAndTimestampGreaterThanEqual(Integer userId, java.util.Collection<String> acciones, LocalDateTime desde);
 
     List<AuditLog> findByBusinessTraceIdOrderByTimestampAsc(String businessTraceId);
 
@@ -55,10 +59,8 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             String businessTraceId, Integer companyId);
 
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE AuditLog a SET a.userEmail = :nuevo "
-            + "WHERE a.companyId = :companyId AND LOWER(a.userEmail) = LOWER(:viejo)")
-    int pseudonimizarCorreo(@Param("companyId") Integer companyId, @Param("viejo") String viejo,
-                            @Param("nuevo") String nuevo);
+    @Query("UPDATE AuditLog a SET a.userId = NULL WHERE a.companyId = :companyId AND a.userId = :userId")
+    int desvincularPersona(@Param("companyId") Integer companyId, @Param("userId") Integer userId);
 
     @Modifying(flushAutomatically = true)
     @Query("UPDATE AuditLog a SET a.details = REPLACE(a.details, :viejo, :nuevo) "

@@ -14,6 +14,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import veterinaria.vargasvet.domain.entity.AuditLog;
 import veterinaria.vargasvet.repository.AuditLogRepository;
 import veterinaria.vargasvet.repository.CompanyRepository;
+import veterinaria.vargasvet.repository.UsuarioRepository;
+import veterinaria.vargasvet.util.CorreoEnTexto;
 import veterinaria.vargasvet.domain.entity.Company;
 import veterinaria.vargasvet.security.ClientIpResolver;
 import veterinaria.vargasvet.security.SecurityUtils;
@@ -28,12 +30,14 @@ import org.slf4j.MDC;
 @Slf4j
 public class AuditLogServiceImpl implements AuditLogService {
 
+    private static final java.util.List<Integer> SIN_FILTRO = java.util.List.of(-1);
     private static final String ATRIBUTO_NOMBRE_EMPRESA = AuditLogServiceImpl.class.getName() + ".nombreEmpresa.";
 
     private final AuditLogRepository auditLogRepository;
     private final AuditRealtimePublisher auditRealtimePublisher;
     private final CompanyRepository companyRepository;
     private final ClientIpResolver clientIpResolver;
+    private final UsuarioRepository usuarioRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private jakarta.servlet.http.HttpServletRequest httpServletRequest;
@@ -47,7 +51,7 @@ public class AuditLogServiceImpl implements AuditLogService {
     @Override
     @Transactional
     public void log(Integer companyId, String action, String module, String details) {
-        String email = SecurityUtils.getCurrentUserEmail();
+        Integer userId = SecurityUtils.getCurrentUserId();
         
 
         String role = null;
@@ -111,21 +115,21 @@ public class AuditLogServiceImpl implements AuditLogService {
             }
         }
 
-        log(email, role, finalCompanyId, companyName, action, module, finalDetails, ip);
+        log(userId, role, finalCompanyId, companyName, action, module, finalDetails, ip);
     }
 
     @Override
     @Transactional
-    public void log(String email, String role, Integer companyId, String companyName, String action, String module, String details, String ipAddress) {
+    public void log(Integer userId, String role, Integer companyId, String companyName, String action, String module, String details, String ipAddress) {
         AuditLog auditLog = AuditLog.builder()
                 .timestamp(veterinaria.vargasvet.util.AppClock.now())
-                .userEmail(email)
+                .userId(userId)
                 .userRole(role)
                 .companyId(companyId)
                 .companyName(companyName)
                 .action(action)
                 .module(module)
-                .details(details)
+                .details(CorreoEnTexto.retirar(details))
                 .ipAddress(ipAddress != null ? ipAddress : getClientIp())
                 .dispositivo(getDispositivo())
                 .correlationId(MDC.get("correlationId"))
@@ -141,7 +145,7 @@ public class AuditLogServiceImpl implements AuditLogService {
     public void logBusiness(Integer companyId, String action, String module, String details,
                             String businessTraceId, String entityType, String entityId,
                             String previousValue, String newValue) {
-        String email = SecurityUtils.getCurrentUserEmail();
+        Integer userId = SecurityUtils.getCurrentUserId();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String role = auth == null ? null : auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
@@ -153,21 +157,21 @@ public class AuditLogServiceImpl implements AuditLogService {
 
         AuditLog saved = auditLogRepository.save(AuditLog.builder()
                 .timestamp(veterinaria.vargasvet.util.AppClock.now())
-                .userEmail(email)
+                .userId(userId)
                 .userRole(role)
                 .companyId(resolvedCompanyId)
                 .companyName(companyName)
                 .action(action)
                 .module(module)
-                .details(details)
+                .details(CorreoEnTexto.retirar(details))
                 .ipAddress(getClientIp())
                 .dispositivo(getDispositivo())
                 .correlationId(MDC.get("correlationId"))
                 .businessTraceId(businessTraceId)
                 .entityType(entityType)
                 .entityId(entityId)
-                .previousValue(previousValue)
-                .newValue(newValue)
+                .previousValue(CorreoEnTexto.retirar(previousValue))
+                .newValue(CorreoEnTexto.retirar(newValue))
                 .outcome("SUCCESS")
                 .build());
         auditRealtimePublisher.publishAfterCommit(saved);
@@ -175,7 +179,7 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<AuditLog> getLogs(Integer companyId, String userEmail, String action, String module, LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
+    public Page<AuditLog> getLogs(Integer companyId, String correoContiene, String action, String module, LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
         Integer resolvedCompanyId = SecurityUtils.isSuperAdmin()
                 ? companyId
                 : SecurityUtils.getCurrentCompanyId();
@@ -183,12 +187,16 @@ public class AuditLogServiceImpl implements AuditLogService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "El usuario autenticado no tiene una empresa asignada");
         }
-        return auditLogRepository.filterLogs(resolvedCompanyId, userEmail, action, module,
-                startDate, endDate, pageable);
+        java.util.List<Integer> usuarios = usuariosPorCorreo(correoContiene);
+        if (usuarios != null && usuarios.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        return auditLogRepository.filterLogs(resolvedCompanyId, usuarios != null,
+                usuarios != null ? usuarios : SIN_FILTRO, action, module, startDate, endDate, pageable);
     }
 
     @Override
-    public java.util.List<AuditLog> exportLogs(Integer companyId, String userEmail, String action, String module, LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
+    public java.util.List<AuditLog> exportLogs(Integer companyId, String correoContiene, String action, String module, LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
         Integer resolvedCompanyId = SecurityUtils.isSuperAdmin()
                 ? companyId
                 : SecurityUtils.getCurrentCompanyId();
@@ -196,8 +204,19 @@ public class AuditLogServiceImpl implements AuditLogService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "El usuario autenticado no tiene una empresa asignada");
         }
-        return auditLogRepository.exportarLogs(resolvedCompanyId, userEmail, action, module,
-                startDate, endDate, pageable).getContent();
+        java.util.List<Integer> usuarios = usuariosPorCorreo(correoContiene);
+        if (usuarios != null && usuarios.isEmpty()) {
+            return java.util.List.of();
+        }
+        return auditLogRepository.exportarLogs(resolvedCompanyId, usuarios != null,
+                usuarios != null ? usuarios : SIN_FILTRO, action, module, startDate, endDate, pageable).getContent();
+    }
+
+    private java.util.List<Integer> usuariosPorCorreo(String correoContiene) {
+        if (correoContiene == null || correoContiene.isBlank()) {
+            return null;
+        }
+        return usuarioRepository.idsPorCorreoQueContiene(correoContiene.trim());
     }
 
     private String nombreDeLaEmpresa(Integer companyId) {

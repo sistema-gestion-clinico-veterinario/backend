@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 public class AuditLogDTO {
     private Long id;
     private String timestamp;
+    private Integer userId;
     private String userEmail;
     private String userRole;
     private Integer companyId;

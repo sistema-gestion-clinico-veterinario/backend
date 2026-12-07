@@ -443,7 +443,7 @@ class UsuarioServiceImplLoginTest {
 
     private String detalleDeLaAuditoriaDelLogin() {
         org.mockito.ArgumentCaptor<String> detalle = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(auditLogService).log(anyString(), any(), any(), anyString(), org.mockito.ArgumentMatchers.eq("LOGIN_EXITOSO"),
+        verify(auditLogService).log(any(Integer.class), any(), any(), anyString(), org.mockito.ArgumentMatchers.eq("LOGIN_EXITOSO"),
                 anyString(), detalle.capture(), any());
         return detalle.getValue();
     }

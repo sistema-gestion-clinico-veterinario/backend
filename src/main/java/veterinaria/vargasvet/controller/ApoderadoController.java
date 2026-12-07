@@ -52,7 +52,7 @@ public class ApoderadoController {
     @PreAuthorize("@accesoValidator.can('VISTA_CLIENTES', 'LEER')")
     public ResponseEntity<ApiResponse<ApoderadoRequest>> findById(@PathVariable Long id) {
         ApoderadoRequest apoderado = apoderadoService.findById(id);
-        auditLogService.log("CONSULTAR_DETALLE_APODERADO", "Clientes", "Consultó el detalle del propietario con ID: " + id + " (" + apoderado.getNombre() + " " + apoderado.getApellido() + ").");
+        auditLogService.log("CONSULTAR_DETALLE_APODERADO", "Clientes", "Consultó el detalle del propietario con ID: " + id + ".");
         return ResponseEntity.ok(new ApiResponse<>(true, "Propietario recuperado con éxito", apoderado));
     }
 

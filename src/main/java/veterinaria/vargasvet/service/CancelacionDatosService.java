@@ -359,7 +359,7 @@ public class CancelacionDatosService {
         }
         companyMembershipService.syncLegacyCompanyField(usuario);
 
-        int auditoria = auditLogRepository.pseudonimizarCorreo(companyId, correoOriginal, seudonimoCorreo)
+        int auditoria = (identidadCompartida ? auditLogRepository.desvincularPersona(companyId, usuario.getId()) : 0)
                 + auditLogRepository.reemplazarEnDetalle(companyId, correoOriginal, seudonimoCorreo);
         auditoria += reemplazarSiEsSignificativo(companyId, nombreOriginal, seudonimoNombre);
         auditoria += reemplazarSiEsSignificativo(companyId, documentoOriginal, PREFIJO_DOCUMENTO + apoderado.getId());

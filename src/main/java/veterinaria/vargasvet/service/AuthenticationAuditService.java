@@ -66,7 +66,7 @@ public class AuthenticationAuditService {
         HttpServletRequest request = requestProvider.getIfAvailable();
         AuditLog saved = auditLogRepository.save(AuditLog.builder()
                 .timestamp(AppClock.now())
-                .userEmail(usuario != null ? usuario.getEmail() : null)
+                .userId(usuario != null ? usuario.getId() : null)
                 .userRole(null)
                 .companyId(usuario != null && usuario.getCompany() != null ? usuario.getCompany().getId() : null)
                 .companyName(usuario != null && usuario.getCompany() != null ? usuario.getCompany().getName() : null)

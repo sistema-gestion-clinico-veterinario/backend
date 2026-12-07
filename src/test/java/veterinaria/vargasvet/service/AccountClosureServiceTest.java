@@ -54,6 +54,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -584,7 +585,7 @@ class AccountClosureServiceTest {
         verify(petOwnershipService).syncPets(cerrado, null);
         verify(companyMembershipService).syncLegacyCompanyField(usuario);
         verify(emailService).sendEmailWithRetry(any(), eq("email/account-reactivated-template"));
-        verify(auditLogService).log(eq("ana@example.test"), eq("USER"), eq(7), eq("Vargas Vet"), eq("REACTIVAR_CUENTA"),
+        verify(auditLogService).log(eq(usuario.getId()), eq("USER"), eq(7), eq("Vargas Vet"), eq("REACTIVAR_CUENTA"),
                 eq("Seguridad"), anyString(), any());
     }
 
@@ -700,7 +701,7 @@ class AccountClosureServiceTest {
         assertThat(vencido.getPurgadaAt()).isNotNull();
         verify(sessionSecurityService).invalidateSessionsForCompany(usuario, company);
         verify(passwordResetTokenRepository).deleteByUsuarioAndCompany(usuario, company);
-        verify(auditLogService).log(eq("sistema"), eq("SYSTEM"), eq(7), eq("Vargas Vet"), eq("PURGAR_CREDENCIALES_CIERRE"),
+        verify(auditLogService).log(isNull(), eq("SYSTEM"), eq(7), eq("Vargas Vet"), eq("PURGAR_CREDENCIALES_CIERRE"),
                 eq("Seguridad"), anyString(), any());
         InOrder orden = inOrder(credencialRepository, cierreCuentaRepository);
         orden.verify(credencialRepository).save(credencial);

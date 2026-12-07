@@ -44,8 +44,8 @@ public class SystemLog {
     @Column(name = "duration_ms")
     private Long durationMs;
 
-    @Column(name = "user_email")
-    private String userEmail;
+    @Column(name = "user_id")
+    private Integer userId;
 
     @Column(name = "company_id")
     private Integer companyId;
