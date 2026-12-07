@@ -642,7 +642,8 @@ class CitaServiceIntegrationTest {
                         mock(veterinaria.vargasvet.service.AccountClosureGuard.class),
                         mock(veterinaria.vargasvet.service.AdministratorProtection.class),
                         mock(veterinaria.vargasvet.service.AccessRestoredNotifier.class),
-                mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class));
+                mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class),
+                mock(veterinaria.vargasvet.service.ProcedenciaDatosService.class));
         org.springframework.test.util.ReflectionTestUtils.setField(apoderadoService, "entityManager", entityManager);
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 

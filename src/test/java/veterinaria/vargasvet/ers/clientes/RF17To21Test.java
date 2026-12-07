@@ -540,7 +540,8 @@ class RF17To21Test {
                 mock(veterinaria.vargasvet.service.AdministratorProtection.class),
                 mock(veterinaria.vargasvet.service.AccessRestoredNotifier.class)
         ,
-                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class));
+                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class),
+                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ProcedenciaDatosService.class));
         ReflectionTestUtils.setField(service, "appUrl", "https://frontend.test");
         ReflectionTestUtils.setField(service, "defaultCompanyName", "Veterinaria QA");
         ReflectionTestUtils.setField(service, "defaultCompanyLogo", "");
