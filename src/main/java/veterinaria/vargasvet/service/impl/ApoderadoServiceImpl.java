@@ -179,7 +179,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         if (existente.isPresent()) {
             Apoderado registrado = existente.get();
             if (Boolean.TRUE.equals(registrado.getEstado())) {
-                throw new IllegalArgumentException("Este cliente ya está registrado y activo en esta empresa");
+                throw new IllegalArgumentException("Este cliente ya está registrado y activo en esta empresa. Búsquelo en la lista de clientes para editar su ficha");
             }
             accountClosureGuard.assertNotSelfClosed(savedUser.getId(), companyIdToUse);
             TipoInactividad tipoRegistrado = registrado.getTipoInactividad() == TipoInactividad.SUSPENSION
@@ -407,7 +407,7 @@ public class ApoderadoServiceImpl implements ApoderadoService {
 
         if (dto.getEmail() != null && !dto.getEmail().equals(usuario.getEmail())) {
             throw new IllegalArgumentException(
-                    "El correo de acceso solo puede modificarse mediante el proceso seguro de doble confirmación");
+                    "El correo de acceso no se cambia desde este formulario. Deje el correo actual y use la opción «Cambiar correo de acceso» del menú de la persona");
         }
 
         usuarioRepository.save(usuario);

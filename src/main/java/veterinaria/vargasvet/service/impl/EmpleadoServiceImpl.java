@@ -298,7 +298,7 @@ public class EmpleadoServiceImpl implements EmpleadoService {
 
         if (dto.getEmail() != null && !dto.getEmail().equals(usuario.getEmail())) {
             throw new IllegalArgumentException(
-                    "El correo de acceso solo puede modificarse mediante el proceso seguro de doble confirmación");
+                    "El correo de acceso no se cambia desde este formulario. Deje el correo actual y use la opción «Cambiar correo de acceso» del menú de la persona");
         }
 
         if (dto.getNombre() != null) usuario.setNombre(dto.getNombre());
