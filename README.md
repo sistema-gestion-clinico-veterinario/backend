@@ -190,6 +190,7 @@ Las variables solo viven en esa terminal: use la misma terminal para los pasos 6
 | `RATE_LIMIT_LOGIN_PER_MINUTE` y otras `RATE_LIMIT_*` | ver `application.properties` | límites de peticiones |
 | `ACCOUNT_LOCKOUT_MAX_FAILED_ATTEMPTS`, `ACCOUNT_LOCKOUT_MINUTES` | `5`, `30` | bloqueo de cuenta por intentos fallidos |
 | `BACKUP_REPORT_TOKEN` | vacío | token con el que el flujo de respaldos reporta su resultado |
+| `SOFTVET_DESCARGAS_UMBRAL`, `SOFTVET_DESCARGAS_VENTANA_MINUTOS` | `30`, `60` | alerta al administrador cuando una persona alcanza ese número de descargas en esos minutos |
 
 **Correo, archivos e integraciones**
 
