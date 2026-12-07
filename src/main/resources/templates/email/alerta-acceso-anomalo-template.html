@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Alerta de seguridad</title></head>
+<body style="margin:0;background:#f4f7fb;font-family:Arial,sans-serif;color:#1e293b">
+<div style="max-width:600px;margin:32px auto;background:#fff;border:1px solid #dbe4ef;border-radius:12px;padding:32px">
+    <h1 style="font-size:22px;margin:0 0 16px;color:#075985">Alerta de seguridad: <span th:text="${titulo}">actividad de acceso inusual</span></h1>
+    <p>Se detectó actividad de acceso fuera de lo habitual.</p>
+    <p th:text="${detalle}">Detalle del evento.</p>
+    <p><strong>Clínica:</strong> <span th:text="${companyName}">Clínica</span><br>
+       <strong>Persona relacionada:</strong> <span th:text="${persona}">Nombre</span><br>
+       <strong>Fecha y hora:</strong> <span th:text="${fecha}">01/01/2026 00:00</span></p>
+    <p style="font-size:13px;color:#64748b">El evento quedó registrado en Auditoría, módulo Seguridad. Si no reconoce esta actividad, revise los accesos de la persona y avise a la clínica.</p>
+</div>
+</body>
+</html>

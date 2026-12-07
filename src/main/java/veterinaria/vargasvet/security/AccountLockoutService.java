@@ -48,7 +48,7 @@ public class AccountLockoutService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void registerFailedAttempt(String identifier) {
+    public boolean registerFailedAttempt(String identifier) {
         String key = accountKey(identifier);
         Instant now = Instant.now();
         Instant observationStartedAt = now.minus(Duration.ofMinutes(observationMinutes));
@@ -75,6 +75,19 @@ public class AccountLockoutService {
                     "UPDATE account_lockouts SET locked_until = ? WHERE account_key = ?",
                     Timestamp.from(now.plus(Duration.ofMinutes(lockoutMinutes))), key);
         }
+        return attempts != null && attempts == maxFailedAttempts;
+    }
+
+    public int maxFailedAttempts() {
+        return maxFailedAttempts;
+    }
+
+    public int lockoutMinutes() {
+        return lockoutMinutes;
+    }
+
+    public int observationMinutes() {
+        return observationMinutes;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

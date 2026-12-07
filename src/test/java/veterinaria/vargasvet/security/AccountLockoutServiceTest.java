@@ -86,6 +86,24 @@ class AccountLockoutServiceTest {
     }
 
     @Test
+    @DisplayName("Solo el intento que alcanza el máximo avisa de que la cuenta acaba de bloquearse")
+    void soloElIntentoQueAlcanzaElMaximoInformaDelBloqueo() {
+        intentosAcumulados(4);
+        assertThat(service.registerFailedAttempt("ana@clinica.test")).isFalse();
+
+        intentosAcumulados(5);
+        assertThat(service.registerFailedAttempt("ana@clinica.test")).isTrue();
+    }
+
+    @Test
+    @DisplayName("Si no se pudo contar el intento no se informa de ningún bloqueo")
+    void sinConteoNoSeInformaDeBloqueo() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn((Integer) null);
+
+        assertThat(service.registerFailedAttempt("ana@clinica.test")).isFalse();
+    }
+
+    @Test
     @DisplayName("Con menos intentos que el máximo la cuenta no se bloquea")
     void conMenosIntentosQueElMaximoNoSeBloquea() {
         intentosAcumulados(4);
