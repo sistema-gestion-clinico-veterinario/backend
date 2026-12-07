@@ -17,6 +17,7 @@ public interface PagoService {
     PagoResponse registrar(PagoRequest request, String idempotencyKey);
     PagoResponse reportarComprobante(Long pagoId, ReceiptResultRequest request);
     PagoResponse obtenerPorCita(Long citaId);
+    PagoResponse obtenerPorId(Long pagoId);
     Page<PagoListResponse> listarTodos(int page, int size, Integer companyId);
     Page<PagoListResponse> listarMisPagos(int page, int size);
     java.util.List<PagoListResponse> ultimosDelHistorial(int cantidad, Integer companyId);

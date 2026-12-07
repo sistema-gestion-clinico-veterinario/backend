@@ -65,6 +65,9 @@ public class Mascota {
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
 
+    @Column(name = "datos_pendientes", nullable = false, columnDefinition = "boolean default false")
+    private Boolean datosPendientes = false;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "apoderado_id", nullable = false)
     @JsonIgnore

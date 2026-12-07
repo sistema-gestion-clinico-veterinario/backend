@@ -65,7 +65,7 @@ class TodosLosEndpointsExigenAutorizacionTest {
         doThrow(new AccessDeniedException("Sin permiso")).when(validador).validarEscribir(anyString());
         doThrow(new AccessDeniedException("Sin permiso")).when(validador).validarModificar(anyString());
         doThrow(new AccessDeniedException("Sin permiso")).when(validador).validarEliminar(anyString());
-        CitaController controlador = new CitaController(servicio, auditoria, validador);
+        CitaController controlador = new CitaController(servicio, auditoria, validador, mock(veterinaria.vargasvet.service.CitaReservaRapidaService.class));
 
         List<Method> manejadores = Arrays.stream(CitaController.class.getDeclaredMethods())
                 .filter(m -> CatalogoEndpoints.verbo(m) != null).toList();

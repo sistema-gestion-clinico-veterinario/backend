@@ -383,6 +383,137 @@ class RF17To21Test {
         verify(historiaRepository, never()).save(any());
     }
 
+    private void preparaAltaExitosa() {
+        Company company = company(7);
+        when(companyRepository.findById(7)).thenReturn(Optional.of(company));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> {
+            Usuario user = invocation.getArgument(0);
+            if (user.getId() == null) user.setId(30);
+            return user;
+        });
+        when(apoderadoRepository.save(any(Apoderado.class))).thenAnswer(invocation -> {
+            Apoderado value = invocation.getArgument(0);
+            value.setId(40L);
+            return value;
+        });
+        when(userMapper.toProfileDTO(any(Usuario.class))).thenReturn(new UserProfileDTO());
+    }
+
+    @Test
+    @DisplayName("[CP-RF18-05] Un propietario menor de 18 años no se registra y no se guarda nada")
+    void cpRf1805_rechazaPropietarioMenorDeEdad() {
+        ApoderadoRequest request = apoderadoRequest(7, 20);
+        request.setFechaNacimiento(LocalDate.now().minusYears(18).plusDays(1));
+
+        assertThatThrownBy(() -> apoderadoService().registerApoderado(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("mayor de edad");
+
+        verify(usuarioRepository, never()).save(any());
+        verify(apoderadoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("[CP-RF18-06] Quien cumple 18 años hoy sí puede registrarse y se guarda su fecha")
+    void cpRf1806_aceptaQuienCumpleDieciochoHoy() {
+        preparaAltaExitosa();
+        ApoderadoRequest request = apoderadoRequest(7, 20);
+        LocalDate hoyHaceDieciocho = LocalDate.now().minusYears(18);
+        request.setFechaNacimiento(hoyHaceDieciocho);
+
+        apoderadoService().registerApoderado(request);
+
+        ArgumentCaptor<Apoderado> captor = ArgumentCaptor.forClass(Apoderado.class);
+        verify(apoderadoRepository).save(captor.capture());
+        assertThat(captor.getValue().getFechaNacimiento()).isEqualTo(hoyHaceDieciocho);
+    }
+
+    @Test
+    @DisplayName("[CP-RF18-07] Sin fecha de nacimiento no se registra al propietario")
+    void cpRf1807_exigeFechaDeNacimiento() {
+        ApoderadoRequest request = apoderadoRequest(7, 20);
+        request.setFechaNacimiento(null);
+
+        assertThatThrownBy(() -> apoderadoService().registerApoderado(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("fecha de nacimiento");
+
+        verify(apoderadoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("[CP-RF18-08] Una fecha futura o de hace más de 120 años no es válida")
+    void cpRf1808_rechazaFechasImposibles() {
+        for (LocalDate fecha : List.of(LocalDate.now().plusDays(1), LocalDate.now().minusYears(121))) {
+            ApoderadoRequest request = apoderadoRequest(7, 20);
+            request.setFechaNacimiento(fecha);
+
+            assertThatThrownBy(() -> apoderadoService().registerApoderado(request))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("no es válida");
+        }
+        verify(apoderadoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("[CP-RF18-09] La validación del formulario también rechaza al menor, y un cliente antiguo sin fecha no falla")
+    void cpRf1809_validacionDelRequest() {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var validador = factory.getValidator();
+            ApoderadoRequest menor = apoderadoRequest(7, 20);
+            menor.setFechaNacimiento(LocalDate.now().minusYears(17));
+            ApoderadoRequest adulto = apoderadoRequest(7, 20);
+            adulto.setFechaNacimiento(LocalDate.now().minusYears(40));
+            ApoderadoRequest antiguo = apoderadoRequest(7, 20);
+            antiguo.setFechaNacimiento(null);
+
+            assertThat(validador.validate(menor)).extracting(v -> v.getMessage())
+                    .contains("El propietario debe ser mayor de edad (18 años cumplidos)");
+            assertThat(validador.validate(adulto)).isEmpty();
+            assertThat(validador.validate(antiguo)).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("[CP-RF19-05] Editar un cliente antiguo sin fecha exige registrarla; con una fecha de menor, la rechaza")
+    void cpRf1905_editarClienteAntiguoExigeFecha() {
+        Apoderado ana = apoderado(10L, 7, true, "Ana", "Torres", "12345678");
+        when(apoderadoRepository.findByIdAndCompanyId(10L, 7)).thenReturn(Optional.of(ana));
+        ApoderadoRequest sinFecha = apoderadoRequest(7, 20);
+        sinFecha.setFechaNacimiento(null);
+        ApoderadoRequest menor = apoderadoRequest(7, 20);
+        menor.setFechaNacimiento(LocalDate.now().minusYears(15));
+
+        assertThatThrownBy(() -> apoderadoService().updateApoderado(10L, sinFecha))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("fecha de nacimiento");
+        assertThatThrownBy(() -> apoderadoService().updateApoderado(10L, menor))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("mayor de edad");
+
+        assertThat(ana.getFechaNacimiento()).isNull();
+        verify(apoderadoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("[CP-RF19-06] Al editar con una fecha de adulto se guarda; sin enviarla se conserva la existente")
+    void cpRf1906_editarGuardaOConservaLaFecha() {
+        Apoderado ana = apoderado(10L, 7, true, "Ana", "Torres", "12345678");
+        ana.getUser().setEmail("ana.qa@example.test");
+        when(apoderadoRepository.findByIdAndCompanyId(10L, 7)).thenReturn(Optional.of(ana));
+        when(userMapper.toProfileDTO(any(Usuario.class))).thenReturn(new UserProfileDTO());
+        ApoderadoRequest conFecha = apoderadoRequest(7, 20);
+        conFecha.setRoleIds(null);
+        conFecha.setFechaNacimiento(LocalDate.of(1990, 5, 1));
+
+        apoderadoService().updateApoderado(10L, conFecha);
+        assertThat(ana.getFechaNacimiento()).isEqualTo(LocalDate.of(1990, 5, 1));
+
+        conFecha.setFechaNacimiento(null);
+        apoderadoService().updateApoderado(10L, conFecha);
+        assertThat(ana.getFechaNacimiento()).isEqualTo(LocalDate.of(1990, 5, 1));
+    }
+
     private ApoderadoServiceImpl apoderadoService() {
         ApoderadoServiceImpl service = new ApoderadoServiceImpl(
                 usuarioRepository,
@@ -447,6 +578,7 @@ class RF17To21Test {
         request.setTelefono("999999999");
         request.setDireccion("Avenida Prueba 123");
         request.setGenero(Genero.FEMENINO);
+        request.setFechaNacimiento(LocalDate.now().minusYears(30));
         request.setCompanyId(companyId);
         request.setRoleIds(Set.of(roleId));
         return request;

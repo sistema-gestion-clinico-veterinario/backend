@@ -279,17 +279,17 @@ class AislamientoApiIntegrationTest {
                 "mascota", e.mascota1Id(), dueno, intrusosStaff));
         intentos.add(new Intento("editar al cliente ajeno", "PUT", "/clients/guardians/" + e.apoderado1Id(),
                 "{\"nombre\":\"Ana" + m + "\",\"apellido\":\"Apellido" + m + "\",\"tipoDocumento\":\"DNI\",\"numeroDocumento\":\"" + dni
-                        + "\",\"email\":\"" + correo + "\",\"telefono\":\"900000001\",\"direccion\":\"Calle Control 123\",\"genero\":\"FEMENINO\",\"observaciones\":\"Control\"}",
+                        + "\",\"email\":\"" + correo + "\",\"telefono\":\"900000001\",\"direccion\":\"Calle Control 123\",\"genero\":\"FEMENINO\",\"fechaNacimiento\":\"1990-05-01\",\"observaciones\":\"Control\"}",
                 "{\"nombre\":\"Intruso\",\"apellido\":\"Intruso\",\"tipoDocumento\":\"DNI\",\"numeroDocumento\":\"" + dni
-                        + "\",\"email\":\"" + correo + "\",\"telefono\":\"911111111\",\"direccion\":\"Calle Intruso 666\",\"genero\":\"FEMENINO\",\"observaciones\":\"Intruso\"}",
+                        + "\",\"email\":\"" + correo + "\",\"telefono\":\"911111111\",\"direccion\":\"Calle Intruso 666\",\"genero\":\"FEMENINO\",\"fechaNacimiento\":\"1990-05-01\",\"observaciones\":\"Intruso\"}",
                 "apoderado", e.apoderado1Id(), dueno, intrusosStaff));
         intentos.add(new Intento("registrar un cliente en la otra clínica", "POST", "/clients/guardians",
                 "{\"nombre\":\"Nuevo\",\"apellido\":\"Control" + m + "\",\"tipoDocumento\":\"DNI\",\"numeroDocumento\":\"3" + digitosDe(m)
                         + "\",\"email\":\"nuevo.ctl@" + m.toLowerCase() + ".test\",\"username\":\"nuevo.ctl." + m.toLowerCase()
-                        + "\",\"telefono\":\"922222222\",\"direccion\":\"Calle Nueva 1\",\"avisoInformado\":true,\"roleIds\":[" + rolCliente + "],\"genero\":\"MASCULINO\",\"companyId\":" + e.companyId() + "}",
+                        + "\",\"telefono\":\"922222222\",\"direccion\":\"Calle Nueva 1\",\"avisoInformado\":true,\"roleIds\":[" + rolCliente + "],\"genero\":\"MASCULINO\",\"fechaNacimiento\":\"1990-05-01\",\"companyId\":" + e.companyId() + "}",
                 "{\"nombre\":\"Intruso\",\"apellido\":\"Intruso\",\"tipoDocumento\":\"DNI\",\"numeroDocumento\":\"4" + digitosDe(m)
                         + "\",\"email\":\"intruso@" + m.toLowerCase() + ".test\",\"username\":\"intruso." + m.toLowerCase()
-                        + "\",\"telefono\":\"933333333\",\"direccion\":\"Calle Intruso 2\",\"avisoInformado\":true,\"roleIds\":[" + rolCliente + "],\"genero\":\"MASCULINO\",\"companyId\":" + e.companyId() + "}",
+                        + "\",\"telefono\":\"933333333\",\"direccion\":\"Calle Intruso 2\",\"avisoInformado\":true,\"roleIds\":[" + rolCliente + "],\"genero\":\"MASCULINO\",\"fechaNacimiento\":\"1990-05-01\",\"companyId\":" + e.companyId() + "}",
                 "apoderado", null, dueno, intrusosStaff));
         intentos.add(new Intento("editar la consulta clínica ajena", "PUT", "/consultations/" + e.consultaId(),
                 "{\"version\":0,\"tipoConsulta\":\"CONTROL_RUTINA\",\"vacunacionAplicada\":false,\"desparasitacionAplicada\":false,\"motivoConsulta\":\"Motivo confidencial " + m + "\",\"anamnesis\":\"Control\"}",
@@ -326,9 +326,9 @@ class AislamientoApiIntegrationTest {
                 "roles", (long) e.rolPersonalizadoId(), dueno, intrusosStaff));
         intentos.add(new Intento("agendar una cita para la mascota ajena", "POST", "/appointments",
                 "{\"mascotaId\":" + e.mascota1Id() + ",\"veterinarioId\":" + e.empleadoId() + ",\"servicioId\":" + e.servicioId()
-                        + ",\"motivoCita\":\"Control\",\"fechaHoraInicio\":\"" + futuro + "\",\"esEmergencia\":true}",
+                        + ",\"motivoCita\":\"Control\",\"fechaHoraInicio\":\"" + futuro + "\",\"esEmergencia\":false}",
                 "{\"mascotaId\":" + e.mascota1Id() + ",\"veterinarioId\":" + e.empleadoId() + ",\"servicioId\":" + e.servicioId()
-                        + ",\"motivoCita\":\"Intruso\",\"fechaHoraInicio\":\"" + futuro2 + "\",\"esEmergencia\":true}",
+                        + ",\"motivoCita\":\"Intruso\",\"fechaHoraInicio\":\"" + futuro2 + "\",\"esEmergencia\":false}",
                 "citas", null, dueno, intrusosStaff));
         intentos.add(new Intento("editar el servicio ajeno", "PUT", "/services/" + e.servicioId(),
                 "{\"nombre\":\"Consulta " + m + "\",\"descripcion\":\"Control\",\"precio\":100.00,\"duracionEstimada\":30}",

@@ -1,5 +1,6 @@
 package veterinaria.vargasvet.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -10,9 +11,12 @@ import lombok.Data;
 import veterinaria.vargasvet.domain.enums.Genero;
 import veterinaria.vargasvet.domain.enums.TipoDocumentoIdentidad;
 import veterinaria.vargasvet.dto.ProtectedPersonalData;
+import veterinaria.vargasvet.util.AppClock;
 import veterinaria.vargasvet.util.DataMasking;
+import veterinaria.vargasvet.util.MayoriaDeEdad;
 import veterinaria.vargasvet.validation.MeaningfulText;
 
+import java.time.LocalDate;
 import java.util.Set;
 
 @Data
@@ -48,6 +52,7 @@ public class ApoderadoRequest implements ProtectedPersonalData {
     private String direccion;
     @NotNull
     private Genero genero;
+    private LocalDate fechaNacimiento;
     @Size(max = 500, message = "Las referencias no deben superar 500 caracteres")
     @Pattern(regexp = "^$|(?=.*[\\p{L}\\p{N}])(?=\\S)(?!.*[{}\\[\\]<>*|\\\\^~`=@]).*\\S$", message = "Las referencias contienen caracteres no permitidos")
     @MeaningfulText(message = "Las referencias deben contener texto real, no solo numeros o simbolos")
@@ -73,6 +78,20 @@ public class ApoderadoRequest implements ProtectedPersonalData {
         email = DataMasking.correo(email);
         telefono = DataMasking.telefono(telefono);
         numeroDocumento = DataMasking.documento(numeroDocumento);
+        fechaNacimiento = null;
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = MayoriaDeEdad.MENSAJE_FECHA_INVALIDA)
+    public boolean isFechaNacimientoPlausible() {
+        return MayoriaDeEdad.esPlausible(fechaNacimiento, AppClock.today());
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = MayoriaDeEdad.MENSAJE_MENOR)
+    public boolean isPropietarioMayorDeEdad() {
+        return !MayoriaDeEdad.esPlausible(fechaNacimiento, AppClock.today())
+                || MayoriaDeEdad.esMayor(fechaNacimiento, AppClock.today());
     }
 
     @AssertTrue(message = "El numero de documento no corresponde al tipo seleccionado")

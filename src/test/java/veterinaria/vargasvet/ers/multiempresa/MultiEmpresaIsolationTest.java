@@ -1411,6 +1411,7 @@ class MultiEmpresaIsolationTest {
         reingreso.setNumeroDocumento("86000001");
         reingreso.setTipoDocumento(TipoDocumentoIdentidad.DNI);
         reingreso.setGenero(Genero.FEMENINO);
+        reingreso.setFechaNacimiento(java.time.LocalDate.now().minusYears(30));
         reingreso.setEmail("ana21@example.test");
         reingreso.setUsername("ana.a21");
         reingreso.setTelefono("999999999");
@@ -1454,6 +1455,7 @@ class MultiEmpresaIsolationTest {
         registro.setNumeroDocumento("87000001");
         registro.setTipoDocumento(TipoDocumentoIdentidad.DNI);
         registro.setGenero(Genero.MASCULINO);
+        registro.setFechaNacimiento(java.time.LocalDate.now().minusYears(30));
         registro.setEmail("cliente22@example.test");
         registro.setUsername("cliente.veintidos");
         registro.setTelefono("999999999");
