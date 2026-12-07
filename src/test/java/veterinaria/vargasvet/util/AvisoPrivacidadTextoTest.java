@@ -1,6 +1,7 @@
 package veterinaria.vargasvet.util;
 
 import org.junit.jupiter.api.Test;
+import veterinaria.vargasvet.domain.enums.AudienciaAvisoPrivacidad;
 import veterinaria.vargasvet.dto.request.CamposAvisoPrivacidad;
 
 import java.util.Arrays;
@@ -36,6 +37,15 @@ class AvisoPrivacidadTextoTest {
                 .contains("solo le enviaremos por correo recordatorios")
                 .contains("retirar su autorización para recibir recordatorios por correo")
                 .contains("Autoridad Nacional de Protección de Datos Personales");
+    }
+
+    @Test
+    void ambosAvisosDeclaranQueNoHayTelemetriaDeUso() {
+        for (AudienciaAvisoPrivacidad audiencia : AudienciaAvisoPrivacidad.values()) {
+            assertThat(AvisoPrivacidadTexto.componer(campos(), 1, audiencia))
+                    .contains("no recoge telemetría de uso ni de rendimiento")
+                    .contains("analítica o publicidad de terceros");
+        }
     }
 
     @Test
