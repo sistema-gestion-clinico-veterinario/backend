@@ -97,7 +97,7 @@ class AuditoriaConDispositivoTest {
         when(proveedor.getIfAvailable()).thenReturn(peticion);
         AuthenticationAuditService servicioDeInicio = new AuthenticationAuditService(auditoria,
                 mock(AuditRealtimePublisher.class), proveedor, mock(ClientIpResolver.class), mock(AccountLockoutService.class),
-                mock(org.springframework.transaction.PlatformTransactionManager.class));
+                mock(org.springframework.transaction.PlatformTransactionManager.class), mock(NotificadorAccesoAnomalo.class));
         Usuario ana = new Usuario();
         ana.setEmail("ana@clinica.test");
 
@@ -117,7 +117,7 @@ class AuditoriaConDispositivoTest {
         when(proveedor.getIfAvailable()).thenReturn(new MockHttpServletRequest());
         AuthenticationAuditService servicioDeInicio = new AuthenticationAuditService(auditoria,
                 mock(AuditRealtimePublisher.class), proveedor, mock(ClientIpResolver.class), mock(AccountLockoutService.class),
-                mock(org.springframework.transaction.PlatformTransactionManager.class));
+                mock(org.springframework.transaction.PlatformTransactionManager.class), mock(NotificadorAccesoAnomalo.class));
 
         MDC.put("correlationId", "login-prueba-0001");
         try {

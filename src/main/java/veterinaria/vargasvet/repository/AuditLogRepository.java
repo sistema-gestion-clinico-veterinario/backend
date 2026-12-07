@@ -51,6 +51,13 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     boolean existsByUserIdAndActionAndTimestampAfter(Integer userId, String action, LocalDateTime desde);
 
+    @Query("SELECT DISTINCT a.details FROM AuditLog a WHERE a.action = :accion AND a.ipAddress = :ip "
+            + "AND a.timestamp >= :desde")
+    List<String> detallesDeUnaIpDesde(@Param("accion") String accion, @Param("ip") String ip,
+                                      @Param("desde") LocalDateTime desde, Pageable limite);
+
+    boolean existsByActionAndIpAddressAndTimestampGreaterThanEqual(String action, String ipAddress, LocalDateTime desde);
+
     long countByUserIdAndActionInAndTimestampGreaterThanEqual(Integer userId, java.util.Collection<String> acciones, LocalDateTime desde);
 
     List<AuditLog> findByBusinessTraceIdOrderByTimestampAsc(String businessTraceId);

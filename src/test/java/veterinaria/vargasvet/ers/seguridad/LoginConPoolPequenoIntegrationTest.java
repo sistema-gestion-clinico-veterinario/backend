@@ -382,11 +382,12 @@ class LoginConPoolPequenoIntegrationTest {
 
                 @Override
                 @Transactional(propagation = Propagation.REQUIRES_NEW)
-                public void registerFailedAttempt(String identifier) {
+                public boolean registerFailedAttempt(String identifier) {
                     jdbc.queryForObject("SELECT 1", Integer.class);
                     if (dataSource instanceof com.zaxxer.hikari.HikariDataSource hikari) {
                         conexionesActivasEnElBloqueo.set(hikari.getHikariPoolMXBean().getActiveConnections());
                     }
+                    return false;
                 }
 
                 @Override
