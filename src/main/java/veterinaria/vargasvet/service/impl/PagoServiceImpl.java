@@ -12,6 +12,7 @@ import veterinaria.vargasvet.domain.enums.PaymentStatus;
 import veterinaria.vargasvet.domain.enums.TipoPurchase;
 import veterinaria.vargasvet.domain.enums.ReceiptStatus;
 import veterinaria.vargasvet.dto.request.PagoRequest;
+import veterinaria.vargasvet.dto.request.ReferenciaPago;
 import veterinaria.vargasvet.dto.request.ReceiptResultRequest;
 import veterinaria.vargasvet.dto.response.PagoResponse;
 import veterinaria.vargasvet.exception.ResourceNotFoundException;
@@ -106,7 +107,10 @@ public class PagoServiceImpl implements PagoService {
 
         Purchase pago = new Purchase();
         pago.setCita(cita);
+        ReferenciaPago referencia = request.referencia();
         pago.setMetodoPago(request.getMetodoPago());
+        pago.setReferenciaOperacion(referencia.operacion());
+        pago.setUltimosDigitos(referencia.ultimosDigitos());
         pago.setTotal(montoAplicado);
         pago.setMontoRecibido(montoRecibido);
         pago.setPaymentStatus(estado);
@@ -132,7 +136,7 @@ public class PagoServiceImpl implements PagoService {
                 cita.getBusinessTraceId(), "PAGO", savedPago.getId().toString(),
                 "PENDIENTE", estado.name());
 
-        cajaService.registrarIngresoPorCita(cita, companyId, montoAplicado, request.getMetodoPago(), savedPago.getId());
+        cajaService.registrarIngresoPorCita(cita, companyId, montoAplicado, request.getMetodoPago(), savedPago.getId(), referencia);
 
         return toResponse(savedPago, cambio);
     }
@@ -247,6 +251,8 @@ public class PagoServiceImpl implements PagoService {
         PagoListResponse r = new PagoListResponse();
         r.setId(p.getId());
         r.setMetodoPago(p.getMetodoPago());
+        r.setReferenciaOperacion(p.getReferenciaOperacion());
+        r.setUltimosDigitos(p.getUltimosDigitos());
         r.setMonto(p.getTotal());
         r.setMontoRecibido(p.getMontoRecibido());
         r.setFechaPago(p.getCreatedAt());
@@ -379,6 +385,8 @@ public class PagoServiceImpl implements PagoService {
         PagoListResponse r = new PagoListResponse();
         r.setId(p.getId());
         r.setMetodoPago(p.getMetodoPago());
+        r.setReferenciaOperacion(p.getReferenciaOperacion());
+        r.setUltimosDigitos(p.getUltimosDigitos());
         r.setMonto(p.getTotal());
         r.setMontoRecibido(p.getMontoRecibido());
         r.setFechaPago(p.getCreatedAt());
@@ -492,6 +500,8 @@ public class PagoServiceImpl implements PagoService {
         response.setCitaId(pago.getCita().getId());
         response.setNumeroCita(asegurarNumeroCita(pago.getCita()));
         response.setMetodoPago(pago.getMetodoPago());
+        response.setReferenciaOperacion(pago.getReferenciaOperacion());
+        response.setUltimosDigitos(pago.getUltimosDigitos());
         response.setMonto(pago.getTotal());
         response.setMontoRecibido(pago.getMontoRecibido());
         response.setCambio(cambio);

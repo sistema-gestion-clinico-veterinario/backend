@@ -87,6 +87,8 @@ public interface PurchaseRepository extends JpaRepository<Purchase, Long> {
     interface PagoDelHistorial {
         Long getId();
         MetodoPago getMetodoPago();
+        String getReferenciaOperacion();
+        String getUltimosDigitos();
         BigDecimal getTotal();
         BigDecimal getMontoRecibido();
         LocalDateTime getCreatedAt();
@@ -108,7 +110,8 @@ public interface PurchaseRepository extends JpaRepository<Purchase, Long> {
         String getUsuarioApellido();
     }
 
-    @Query("SELECT p.id AS id, p.metodoPago AS metodoPago, p.total AS total, p.montoRecibido AS montoRecibido, "
+    @Query("SELECT p.id AS id, p.metodoPago AS metodoPago, p.referenciaOperacion AS referenciaOperacion, "
+            + "p.ultimosDigitos AS ultimosDigitos, p.total AS total, p.montoRecibido AS montoRecibido, "
             + "p.createdAt AS createdAt, p.paymentStatus AS paymentStatus, p.receiptStatus AS receiptStatus, "
             + "c.id AS citaId, c.numeroCita AS numeroCita, c.estado AS estadoCita, m.nombreCompleto AS mascotaNombre, "
             + "cu.id AS clienteUsuarioId, cu.nombre AS clienteNombre, cu.apellido AS clienteApellido, "

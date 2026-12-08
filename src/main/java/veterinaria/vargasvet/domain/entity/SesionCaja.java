@@ -37,6 +37,15 @@ public class SesionCaja {
     @Column(precision = 12, scale = 2)
     private BigDecimal diferencia;
 
+    @Column(name = "yape_declarado", precision = 12, scale = 2)
+    private BigDecimal yapeDeclarado;
+
+    @Column(name = "plin_declarado", precision = 12, scale = 2)
+    private BigDecimal plinDeclarado;
+
+    @Column(name = "tarjeta_declarado", precision = 12, scale = 2)
+    private BigDecimal tarjetaDeclarado;
+
     @Column(name = "abierta_at", nullable = false)
     private LocalDateTime abiertaAt;
 

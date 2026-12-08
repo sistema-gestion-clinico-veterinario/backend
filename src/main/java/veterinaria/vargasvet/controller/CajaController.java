@@ -20,9 +20,12 @@ import veterinaria.vargasvet.service.ComprobanteOperacionService;
 import veterinaria.vargasvet.service.CuentaCitaService;
 import veterinaria.vargasvet.dto.request.AperturaCajaRequest;
 import veterinaria.vargasvet.dto.request.ArqueoCajaRequest;
+import veterinaria.vargasvet.dto.request.DevolucionRequest;
+import veterinaria.vargasvet.dto.response.DevolucionPendienteResponse;
 import veterinaria.vargasvet.dto.response.SesionCajaResponse;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/caja")
@@ -153,11 +156,20 @@ public class CajaController {
                 cajaService.registrarEgreso(request)));
     }
 
+    @GetMapping("/devolucion/{citaId}")
+    @PreAuthorize("@accesoValidator.can('VISTA_CAJA', 'LEER')")
+    public ResponseEntity<ApiResponse<DevolucionPendienteResponse>> devolucionPendiente(
+            @PathVariable Long citaId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Devolución pendiente",
+                cajaService.devolucionPendiente(citaId)));
+    }
+
     @PostMapping("/devolucion/{citaId}")
     @PreAuthorize("@accesoValidator.can('VISTA_CAJA', 'ESCRIBIR')")
-    public ResponseEntity<ApiResponse<MovimientoCajaResponse>> registrarDevolucion(
-            @PathVariable Long citaId) {
+    public ResponseEntity<ApiResponse<List<MovimientoCajaResponse>>> registrarDevolucion(
+            @PathVariable Long citaId,
+            @Valid @RequestBody(required = false) DevolucionRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Devolución registrada",
-                cajaService.registrarDevolucion(citaId)));
+                cajaService.registrarDevolucion(citaId, request)));
     }
 }

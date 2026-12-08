@@ -5,6 +5,7 @@ import veterinaria.vargasvet.domain.enums.EstadoSesionCaja;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class SesionCajaResponse {
@@ -23,4 +24,5 @@ public class SesionCajaResponse {
     private String cerradaPorNombre;
     private String observaciones;
     private String cajaNombre;
+    private List<ArqueoMetodoResponse> metodos;
 }

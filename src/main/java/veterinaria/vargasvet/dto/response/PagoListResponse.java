@@ -14,6 +14,8 @@ public class PagoListResponse {
     private Long citaId;
     private String numeroCita;
     private MetodoPago metodoPago;
+    private String referenciaOperacion;
+    private String ultimosDigitos;
     private BigDecimal monto;
     private BigDecimal montoRecibido;
     private BigDecimal cambio;

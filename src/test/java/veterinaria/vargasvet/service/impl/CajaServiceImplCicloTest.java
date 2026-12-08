@@ -19,6 +19,7 @@ import veterinaria.vargasvet.domain.enums.TipoMovimiento;
 import veterinaria.vargasvet.dto.request.AperturaCajaRequest;
 import veterinaria.vargasvet.dto.request.ArqueoCajaRequest;
 import veterinaria.vargasvet.dto.request.MovimientoEgresoRequest;
+import veterinaria.vargasvet.dto.request.ReferenciaPago;
 import veterinaria.vargasvet.dto.response.SesionCajaResponse;
 import veterinaria.vargasvet.repository.CajaRepository;
 import veterinaria.vargasvet.repository.CitaRepository;
@@ -256,6 +257,108 @@ class CajaServiceImplCicloTest {
         verify(auditLogService).log(eq(7), eq("ARQUEO_CAJA"), eq("Caja"), any());
     }
 
+    private MovimientoCajaRepository.TotalDigitalDeSesion fila(MetodoPago metodo, TipoMovimiento tipo, String total) {
+        return new MovimientoCajaRepository.TotalDigitalDeSesion() {
+            public Long getSesionId() { return 55L; }
+            public MetodoPago getMetodoPago() { return metodo; }
+            public TipoMovimiento getTipo() { return tipo; }
+            public BigDecimal getTotal() { return new BigDecimal(total); }
+        };
+    }
+
+    private void digitales(MovimientoCajaRepository.TotalDigitalDeSesion... filas) {
+        when(movimientoRepo.totalesPorMetodoDeLasSesiones(eq(List.of(55L)), any())).thenReturn(List.of(filas));
+    }
+
+    private ArqueoCajaRequest arqueoDigital(String contado, String observaciones, MetodoPago metodo, String declarado) {
+        ArqueoCajaRequest r = arqueo(contado, observaciones, null);
+        r.setMontosDigitales(new java.util.EnumMap<>(MetodoPago.class));
+        r.getMontosDigitales().put(metodo, new BigDecimal(declarado));
+        return r;
+    }
+
+    @Test
+    void elEsperadoDigitalEsIngresoMenosDevolucionYNoTocaElEfectivo() {
+        SesionCaja s = abierta("100.00");
+        caja3Abierta(s);
+        efectivo("0", "0", "0");
+        digitales(fila(MetodoPago.YAPE, TipoMovimiento.INGRESO, "80.00"),
+                fila(MetodoPago.YAPE, TipoMovimiento.DEVOLUCION, "30.00"));
+
+        SesionCajaResponse r = service.arquearCaja(arqueoDigital("100.00", null, MetodoPago.YAPE, "50.00"));
+
+        assertThat(r.getEfectivoEsperado()).isEqualByComparingTo("100.00");
+        assertThat(r.getMetodos()).hasSize(1);
+        assertThat(r.getMetodos().get(0).getMetodoPago()).isEqualTo(MetodoPago.YAPE);
+        assertThat(r.getMetodos().get(0).getEsperado()).isEqualByComparingTo("50.00");
+        assertThat(r.getMetodos().get(0).getDiferencia()).isEqualByComparingTo("0");
+        assertThat(s.getYapeDeclarado()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void cerrarExigeDeclararCadaMetodoDigitalConMovimientos() {
+        SesionCaja s = abierta("100.00");
+        caja3Abierta(s);
+        efectivo("0", "0", "0");
+        digitales(fila(MetodoPago.PLIN, TipoMovimiento.INGRESO, "45.00"));
+
+        assertThatThrownBy(() -> service.cerrarCaja(arqueo("100.00", null, null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Indica cuánto muestra Plin").hasMessageContaining("45.00");
+        assertThat(s.getEstado()).isEqualTo(EstadoSesionCaja.ABIERTA);
+        verify(sesionCajaRepository, never()).save(any());
+    }
+
+    @Test
+    void cerrarConDiferenciaDigitalSinObservacionesSeRechaza() {
+        SesionCaja s = abierta("100.00");
+        caja3Abierta(s);
+        efectivo("0", "0", "0");
+        digitales(fila(MetodoPago.TARJETA, TipoMovimiento.INGRESO, "200.00"));
+
+        assertThatThrownBy(() -> service.cerrarCaja(arqueoDigital("100.00", " ", MetodoPago.TARJETA, "190.00")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("tarjeta").hasMessageContaining("Explica la diferencia");
+        assertThat(s.getEstado()).isEqualTo(EstadoSesionCaja.ABIERTA);
+    }
+
+    @Test
+    void cerrarConDiferenciaDigitalExplicadaGuardaLoDeclaradoYLaDiferencia() {
+        SesionCaja s = abierta("100.00");
+        caja3Abierta(s);
+        efectivo("0", "0", "0");
+        digitales(fila(MetodoPago.TARJETA, TipoMovimiento.INGRESO, "200.00"));
+
+        SesionCajaResponse r = service.cerrarCaja(
+                arqueoDigital("100.00", "El POS descontó una anulación", MetodoPago.TARJETA, "190.00"));
+
+        assertThat(r.getEstado()).isEqualTo(EstadoSesionCaja.CERRADA);
+        assertThat(s.getTarjetaDeclarado()).isEqualByComparingTo("190.00");
+        assertThat(r.getMetodos().get(0).getDiferencia()).isEqualByComparingTo("-10.00");
+    }
+
+    @Test
+    void sinMovimientosDigitalesNoSeExigeDeclararNada() {
+        SesionCaja s = abierta("100.00");
+        caja3Abierta(s);
+        efectivo("0", "0", "0");
+
+        SesionCajaResponse r = service.cerrarCaja(arqueo("100.00", null, null));
+
+        assertThat(r.getMetodos()).isEmpty();
+        assertThat(s.getYapeDeclarado()).isNull();
+    }
+
+    @Test
+    void noSeAceptaDeclararEfectivoComoMetodoDigital() {
+        SesionCaja s = abierta("100.00");
+        caja3Abierta(s);
+        efectivo("0", "0", "0");
+
+        assertThatThrownBy(() -> service.arquearCaja(arqueoDigital("100.00", null, MetodoPago.EFECTIVO, "10.00")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Yape, Plin o tarjeta");
+    }
+
     @Test
     void registrarUnMovimientoBloqueaLaSesionYSeRechazaSiLaCajaYaSeCerro() {
         when(sesionCajaRepository.bloquearPorCajaYEstado(3L, EstadoSesionCaja.ABIERTA)).thenReturn(Optional.empty());
@@ -274,7 +377,8 @@ class CajaServiceImplCicloTest {
         SesionCaja s = abierta("100.00");
         caja3Abierta(s);
 
-        service.registrarIngresoPorVentaLibre(7, new BigDecimal("25.00"), MetodoPago.EFECTIVO, "Venta VL-20261206-ABC123 - Cliente de mostrador", 77L);
+        service.registrarIngresoPorVentaLibre(7, new BigDecimal("25.00"), MetodoPago.EFECTIVO, "Venta VL-20261206-ABC123 - Cliente de mostrador", 77L,
+                ReferenciaPago.NINGUNA);
 
         var captor = org.mockito.ArgumentCaptor.forClass(veterinaria.vargasvet.domain.entity.MovimientoCaja.class);
         verify(movimientoRepo).save(captor.capture());
