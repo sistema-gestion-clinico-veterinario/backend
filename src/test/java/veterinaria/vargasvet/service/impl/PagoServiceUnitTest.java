@@ -19,6 +19,7 @@ import veterinaria.vargasvet.domain.enums.MetodoPago;
 import veterinaria.vargasvet.domain.enums.PaymentStatus;
 import veterinaria.vargasvet.domain.enums.TipoPurchase;
 import veterinaria.vargasvet.dto.request.PagoRequest;
+import veterinaria.vargasvet.dto.request.ReferenciaPago;
 import veterinaria.vargasvet.dto.response.PagoResponse;
 import veterinaria.vargasvet.exception.ResourceNotFoundException;
 import veterinaria.vargasvet.repository.CitaRepository;
@@ -180,6 +181,79 @@ class PagoServiceUnitTest {
     }
 
     @Test
+    void registrar_pagoPorYapeGuardaElNumeroDeOperacionYLoPasaALaCaja() {
+        PagoServiceImpl service = service();
+        Cita cita = cita(10L, EstadoCita.PROGRAMADA, BigDecimal.ZERO);
+        when(citaRepository.findByIdAndCompanyIdForUpdate(10L, 3)).thenReturn(Optional.of(cita));
+        when(purchaseRepository.save(any(Purchase.class))).thenAnswer(invocation -> {
+            Purchase pago = invocation.getArgument(0);
+            pago.setId(91L);
+            return pago;
+        });
+        PagoRequest request = new PagoRequest();
+        request.setCitaId(10L);
+        request.setMetodoPago(MetodoPago.YAPE);
+        request.setReferenciaOperacion(" 12345678 ");
+        request.setUltimosDigitos("9999");
+
+        PagoResponse response = service.registrar(request);
+
+        ArgumentCaptor<Purchase> captor = ArgumentCaptor.forClass(Purchase.class);
+        verify(purchaseRepository).save(captor.capture());
+        assertEquals("12345678", captor.getValue().getReferenciaOperacion());
+        assertEquals(null, captor.getValue().getUltimosDigitos());
+        assertEquals("12345678", response.getReferenciaOperacion());
+        verify(cajaService).registrarIngresoPorCita(any(), any(), any(), eq(MetodoPago.YAPE), eq(91L),
+                eq(new ReferenciaPago("12345678", null)));
+    }
+
+    @Test
+    void registrar_pagoConTarjetaGuardaAutorizacionYUltimosDigitos() {
+        PagoServiceImpl service = service();
+        Cita cita = cita(10L, EstadoCita.PROGRAMADA, BigDecimal.ZERO);
+        when(citaRepository.findByIdAndCompanyIdForUpdate(10L, 3)).thenReturn(Optional.of(cita));
+        when(purchaseRepository.save(any(Purchase.class))).thenAnswer(invocation -> {
+            Purchase pago = invocation.getArgument(0);
+            pago.setId(92L);
+            return pago;
+        });
+        PagoRequest request = new PagoRequest();
+        request.setCitaId(10L);
+        request.setMetodoPago(MetodoPago.TARJETA);
+        request.setReferenciaOperacion("A1B2C3");
+        request.setUltimosDigitos("4242");
+
+        service.registrar(request);
+
+        ArgumentCaptor<Purchase> captor = ArgumentCaptor.forClass(Purchase.class);
+        verify(purchaseRepository).save(captor.capture());
+        assertEquals("A1B2C3", captor.getValue().getReferenciaOperacion());
+        assertEquals("4242", captor.getValue().getUltimosDigitos());
+    }
+
+    @Test
+    void registrar_pagoEnEfectivoIgnoraCualquierReferenciaEnviada() {
+        PagoServiceImpl service = service();
+        Cita cita = cita(10L, EstadoCita.PROGRAMADA, BigDecimal.ZERO);
+        when(citaRepository.findByIdAndCompanyIdForUpdate(10L, 3)).thenReturn(Optional.of(cita));
+        when(purchaseRepository.save(any(Purchase.class))).thenAnswer(invocation -> {
+            Purchase pago = invocation.getArgument(0);
+            pago.setId(93L);
+            return pago;
+        });
+        PagoRequest request = efectivoRequest(10L, new BigDecimal("100.00"));
+        request.setReferenciaOperacion("12345678");
+        request.setUltimosDigitos("4242");
+
+        service.registrar(request);
+
+        ArgumentCaptor<Purchase> captor = ArgumentCaptor.forClass(Purchase.class);
+        verify(purchaseRepository).save(captor.capture());
+        assertEquals(null, captor.getValue().getReferenciaOperacion());
+        assertEquals(null, captor.getValue().getUltimosDigitos());
+    }
+
+    @Test
     void obtenerPorCita_calculaCambioCuandoMontoRecibidoSuperaTotal() {
         PagoServiceImpl service = service();
         Cita cita = cita(10L, EstadoCita.PROGRAMADA, BigDecimal.ZERO);
@@ -211,7 +285,7 @@ class PagoServiceUnitTest {
 
         verify(citaRepository, never()).findByIdForUpdate(44L);
         verify(purchaseRepository, never()).save(any(Purchase.class));
-        verify(cajaService, never()).registrarIngresoPorCita(any(), any(), any(), any(), any());
+        verify(cajaService, never()).registrarIngresoPorCita(any(), any(), any(), any(), any(), any());
     }
 
     private PagoServiceImpl service() {

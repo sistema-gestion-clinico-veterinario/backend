@@ -16,6 +16,8 @@ public class MovimientoCajaResponse {
     private ConceptoMovimiento concepto;
     private BigDecimal monto;
     private MetodoPago metodoPago;
+    private String referenciaOperacion;
+    private String ultimosDigitos;
     private Long citaId;
     private String descripcion;
     private LocalDateTime fecha;

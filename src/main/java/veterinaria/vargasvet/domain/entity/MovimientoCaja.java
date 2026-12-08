@@ -54,6 +54,12 @@ public class MovimientoCaja {
     @Column(name = "purchase_id")
     private Long purchaseId;
 
+    @Column(name = "referencia_operacion", length = 30)
+    private String referenciaOperacion;
+
+    @Column(name = "ultimos_digitos", length = 4)
+    private String ultimosDigitos;
+
     @PrePersist
     protected void onCreate() {
         if (fecha == null) fecha = veterinaria.vargasvet.util.AppClock.now();

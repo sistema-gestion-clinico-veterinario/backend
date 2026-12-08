@@ -428,7 +428,7 @@ class MultiEmpresaIsolationTest {
 
         autenticarComo(1, empresaA.getId());
 
-        assertThatThrownBy(() -> cajaService.registrarDevolucion(citaDeB.getId()))
+        assertThatThrownBy(() -> cajaService.registrarDevolucion(citaDeB.getId(), null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("otra sede");
     }

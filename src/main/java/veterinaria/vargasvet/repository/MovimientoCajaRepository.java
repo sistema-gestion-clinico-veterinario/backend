@@ -13,6 +13,8 @@ import veterinaria.vargasvet.domain.enums.MetodoPago;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 
 @Repository
 public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja, Long> {
@@ -54,4 +56,18 @@ public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja, 
                                      @Param("hasta") LocalDateTime hasta);
 
     boolean existsByCitaIdAndTipo(Long citaId, TipoMovimiento tipo);
+
+    interface TotalDigitalDeSesion {
+        Long getSesionId();
+        MetodoPago getMetodoPago();
+        TipoMovimiento getTipo();
+        BigDecimal getTotal();
+    }
+
+    @Query("SELECT m.sesionCajaId AS sesionId, m.metodoPago AS metodoPago, m.tipo AS tipo, SUM(m.monto) AS total " +
+           "FROM MovimientoCaja m " +
+           "WHERE m.sesionCajaId IN :sesionIds AND m.metodoPago IN :metodos " +
+           "GROUP BY m.sesionCajaId, m.metodoPago, m.tipo")
+    List<TotalDigitalDeSesion> totalesPorMetodoDeLasSesiones(@Param("sesionIds") Collection<Long> sesionIds,
+                                                             @Param("metodos") Collection<MetodoPago> metodos);
 }
