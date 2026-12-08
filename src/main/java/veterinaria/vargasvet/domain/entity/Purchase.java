@@ -59,6 +59,12 @@ public class Purchase {
     @Column(name = "comprobante_transferencia")
     private String comprobanteTransferencia;
 
+    @Column(name = "referencia_operacion", length = 30)
+    private String referenciaOperacion;
+
+    @Column(name = "ultimos_digitos", length = 4)
+    private String ultimosDigitos;
+
     @Column(name = "verificado_por")
     private String verificadoPor;
 

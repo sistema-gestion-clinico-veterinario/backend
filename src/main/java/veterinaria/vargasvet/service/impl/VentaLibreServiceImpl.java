@@ -13,6 +13,7 @@ import veterinaria.vargasvet.domain.entity.VentaLibreDetalle;
 import veterinaria.vargasvet.domain.enums.MetodoPago;
 import veterinaria.vargasvet.domain.enums.PaymentStatus;
 import veterinaria.vargasvet.domain.enums.TipoPurchase;
+import veterinaria.vargasvet.dto.request.ReferenciaPago;
 import veterinaria.vargasvet.dto.request.VentaLibreItemRequest;
 import veterinaria.vargasvet.dto.request.VentaLibreRequest;
 import veterinaria.vargasvet.dto.response.VentaLibreDetalleResponse;
@@ -112,7 +113,10 @@ public class VentaLibreServiceImpl implements VentaLibreService {
         purchase.setTipoPurchase(TipoPurchase.TIENDA);
         purchase.setCliente(apoderado != null ? apoderado.getUser() : null);
         purchase.setClienteNombreWalkin(apoderado == null ? clienteNombre : null);
+        ReferenciaPago referencia = request.referencia();
         purchase.setMetodoPago(request.getMetodoPago());
+        purchase.setReferenciaOperacion(referencia.operacion());
+        purchase.setUltimosDigitos(referencia.ultimosDigitos());
         purchase.setMontoRecibido(request.getMontoRecibido());
         purchase.setTotal(total);
         purchase.setPaymentStatus(PaymentStatus.PAID);
@@ -130,7 +134,7 @@ public class VentaLibreServiceImpl implements VentaLibreService {
         cajaService.registrarIngresoPorVentaLibre(
                 companyId, total, request.getMetodoPago(),
                 "Venta " + purchase.getNumeroVenta() + (clienteNombre != null ? " - " + clienteNombre : " - Cliente de mostrador"),
-                purchase.getId());
+                purchase.getId(), referencia);
 
         auditLogService.log(
                 companyId,
@@ -193,6 +197,8 @@ public class VentaLibreServiceImpl implements VentaLibreService {
         response.setClienteNombre(clienteNombre);
         response.setTotal(purchase.getTotal());
         response.setMetodoPago(purchase.getMetodoPago());
+        response.setReferenciaOperacion(purchase.getReferenciaOperacion());
+        response.setUltimosDigitos(purchase.getUltimosDigitos());
         response.setMontoRecibido(purchase.getMontoRecibido());
         response.setCambio(cambio);
         response.setFecha(purchase.getCreatedAt());

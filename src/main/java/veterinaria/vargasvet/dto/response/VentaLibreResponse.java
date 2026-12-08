@@ -15,6 +15,8 @@ public class VentaLibreResponse {
     private List<VentaLibreDetalleResponse> items;
     private BigDecimal total;
     private MetodoPago metodoPago;
+    private String referenciaOperacion;
+    private String ultimosDigitos;
     private BigDecimal montoRecibido;
     private BigDecimal cambio;
     private LocalDateTime fecha;
