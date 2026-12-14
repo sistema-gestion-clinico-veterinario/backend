@@ -8,6 +8,7 @@ import veterinaria.vargasvet.domain.entity.Caja;
 import veterinaria.vargasvet.domain.entity.CajaCajero;
 import veterinaria.vargasvet.domain.entity.Empleado;
 import veterinaria.vargasvet.domain.entity.Usuario;
+import veterinaria.vargasvet.dto.response.AvisoHorarioCajeroResponse;
 import veterinaria.vargasvet.dto.response.CajeroDePuntoResponse;
 import veterinaria.vargasvet.dto.response.CajerosDePuntoResponse;
 import veterinaria.vargasvet.dto.response.PuntoCobroAsignadoResponse;
@@ -15,6 +16,7 @@ import veterinaria.vargasvet.exception.ResourceNotFoundException;
 import veterinaria.vargasvet.repository.CajaCajeroRepository;
 import veterinaria.vargasvet.repository.CajaRepository;
 import veterinaria.vargasvet.repository.EmpleadoRepository;
+import veterinaria.vargasvet.repository.HorarioDeEmpleado;
 import veterinaria.vargasvet.repository.UsuarioRepository;
 import veterinaria.vargasvet.security.SecurityUtils;
 import veterinaria.vargasvet.util.AppClock;
@@ -36,6 +38,7 @@ public class CajerosDePuntoService {
     private final EmpleadoRepository empleadoRepository;
     private final UsuarioRepository usuarioRepository;
     private final AuditLogService auditLogService;
+    private final TurnoDeCajero turnoDeCajero;
 
     @Transactional(readOnly = true)
     public CajerosDePuntoResponse listar(Integer companyId, Long cajaId) {
@@ -134,12 +137,35 @@ public class CajerosDePuntoService {
 
     private Map<Integer, CajeroDePuntoResponse> candidatos(Integer companyId) {
         Map<Integer, CajeroDePuntoResponse> porId = new LinkedHashMap<>();
+        Map<Long, List<HorarioDeEmpleado>> horarios = turnoDeCajero.vigentesDeLaEmpresa(companyId, AppClock.today());
         empleadoRepository.findAllByCompanyId(companyId).stream()
                 .filter(e -> Boolean.TRUE.equals(e.getEstado()) && e.getUser() != null)
-                .map(Empleado::getUser)
-                .sorted(Comparator.comparing(u -> nombreDe(u).toLowerCase()))
-                .forEach(u -> porId.putIfAbsent(u.getId(), new CajeroDePuntoResponse(u.getId(), nombreDe(u), u.getEmail())));
+                .sorted(Comparator.comparing(e -> nombreDe(e.getUser()).toLowerCase()))
+                .forEach(e -> {
+                    Usuario u = e.getUser();
+                    List<HorarioDeEmpleado> filas = horarios.getOrDefault(e.getId(), List.of());
+                    porId.putIfAbsent(u.getId(), new CajeroDePuntoResponse(u.getId(), nombreDe(u), u.getEmail(),
+                            turnoDeCajero.resumen(filas), filas.isEmpty()));
+                });
         return porId;
+    }
+
+    @Transactional(readOnly = true)
+    public AvisoHorarioCajeroResponse avisoDeHorario(Integer companyId, Long empleadoId) {
+        validarEmpresa(companyId);
+        asegurarAdministrador();
+        Empleado empleado = empleadoRepository.findByIdAndCompanyId(empleadoId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Empleado no encontrado"));
+        Usuario usuario = empleado.getUser();
+        if (usuario == null) {
+            return new AvisoHorarioCajeroResponse("", List.of(), null, false);
+        }
+        Set<Long> ids = cajaCajeroRepository.findByUsuarioIdAndCompanyId(usuario.getId(), companyId).stream()
+                .map(CajaCajero::getCajaId).collect(Collectors.toSet());
+        List<String> puntos = cajaRepository.findByCompanyIdOrderByNombreAsc(companyId).stream()
+                .filter(c -> ids.contains(c.getId())).map(Caja::getNombre).toList();
+        TurnoDeCajero.Estado turno = turnoDeCajero.de(empleado.getId(), AppClock.now());
+        return new AvisoHorarioCajeroResponse(nombreDe(usuario), puntos, turno.resumen(), !turno.tieneHorario());
     }
 
     private CajeroDePuntoResponse desconocido(Integer usuarioId) {

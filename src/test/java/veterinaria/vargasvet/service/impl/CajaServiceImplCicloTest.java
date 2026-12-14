@@ -56,6 +56,7 @@ class CajaServiceImplCicloTest {
     @Mock UsuarioRepository usuarioRepository;
     @Mock PuntoCobroService puntoCobroService;
     @Mock CajaRepository cajaRepository;
+    @Mock veterinaria.vargasvet.service.ControlDeTurnoDeCaja controlDeTurno;
 
     private CajaServiceImpl service;
 
@@ -69,7 +70,8 @@ class CajaServiceImplCicloTest {
     @BeforeEach
     void setUp() {
         service = new CajaServiceImpl(movimientoRepo, citaRepository, purchaseRepository, sesionCajaRepository,
-                auditLogService, usuarioRepository, puntoCobroService, cajaRepository);
+                auditLogService, usuarioRepository, puntoCobroService, cajaRepository,
+                controlDeTurno);
         loguear(RolePurpose.COMPANY_ADMIN);
         Caja caja = new Caja();
         caja.setId(3L);
@@ -384,5 +386,25 @@ class CajaServiceImplCicloTest {
         verify(movimientoRepo).save(captor.capture());
         assertThat(captor.getValue().getPurchaseId()).isEqualTo(77L);
         assertThat(captor.getValue().getSesionCajaId()).isEqualTo(55L);
+    }
+
+    @Test
+    void abrirCajaConsultaElTurnoDelPuntoYNoGuardaNadaSiLoRechaza() {
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("Estás fuera de tu horario de trabajo"))
+                .when(controlDeTurno).validarApertura(any(Caja.class), eq(7));
+
+        assertThatThrownBy(() -> service.abrirCaja(apertura("50")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("fuera de tu horario");
+
+        verify(sesionCajaRepository, never()).saveAndFlush(any(SesionCaja.class));
+        verify(auditLogService, never()).log(eq(7), eq("ABRIR_CAJA"), any(), any());
+    }
+
+    @Test
+    void abrirCajaDentroDelTurnoValidaElPuntoYAbre() {
+        SesionCajaResponse r = service.abrirCaja(apertura("80.00"));
+
+        verify(controlDeTurno).validarApertura(any(Caja.class), eq(7));
+        assertThat(r.getEstado()).isEqualTo(EstadoSesionCaja.ABIERTA);
     }
 }
