@@ -70,4 +70,53 @@ public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja, 
            "GROUP BY m.sesionCajaId, m.metodoPago, m.tipo")
     List<TotalDigitalDeSesion> totalesPorMetodoDeLasSesiones(@Param("sesionIds") Collection<Long> sesionIds,
                                                              @Param("metodos") Collection<MetodoPago> metodos);
+
+    interface TotalDelPunto {
+        Long getSesionId();
+        String getRegistradoPor();
+        TipoMovimiento getTipo();
+        ConceptoMovimiento getConcepto();
+        MetodoPago getMetodoPago();
+        Long getCantidad();
+        BigDecimal getTotal();
+    }
+
+    @Query("SELECT m.sesionCajaId AS sesionId, m.registradoPor AS registradoPor, m.tipo AS tipo, " +
+           "m.concepto AS concepto, m.metodoPago AS metodoPago, COUNT(m) AS cantidad, SUM(m.monto) AS total " +
+           "FROM MovimientoCaja m " +
+           "WHERE m.sesionCajaId IN :sesionIds AND m.fecha BETWEEN :desde AND :hasta " +
+           "GROUP BY m.sesionCajaId, m.registradoPor, m.tipo, m.concepto, m.metodoPago")
+    List<TotalDelPunto> totalesDelPunto(@Param("sesionIds") Collection<Long> sesionIds,
+                                        @Param("desde") LocalDateTime desde,
+                                        @Param("hasta") LocalDateTime hasta);
+
+    @Query("SELECT DISTINCT m.purchaseId FROM MovimientoCaja m " +
+           "WHERE m.sesionCajaId IN :sesionIds AND m.fecha BETWEEN :desde AND :hasta " +
+           "AND m.tipo = veterinaria.vargasvet.domain.enums.TipoMovimiento.INGRESO " +
+           "AND m.concepto = veterinaria.vargasvet.domain.enums.ConceptoMovimiento.VENTA_PRODUCTO " +
+           "AND m.purchaseId IS NOT NULL")
+    List<Long> comprasDeVentasDelPunto(@Param("sesionIds") Collection<Long> sesionIds,
+                                       @Param("desde") LocalDateTime desde,
+                                       @Param("hasta") LocalDateTime hasta);
+
+    @Query("SELECT DISTINCT m.citaId FROM MovimientoCaja m " +
+           "WHERE m.sesionCajaId IN :sesionIds AND m.fecha BETWEEN :desde AND :hasta " +
+           "AND m.tipo = veterinaria.vargasvet.domain.enums.TipoMovimiento.INGRESO " +
+           "AND m.concepto = veterinaria.vargasvet.domain.enums.ConceptoMovimiento.PAGO_CITA " +
+           "AND m.citaId IS NOT NULL " +
+           "AND NOT EXISTS (SELECT 1 FROM MovimientoCaja d WHERE d.citaId = m.citaId " +
+           "AND d.tipo = veterinaria.vargasvet.domain.enums.TipoMovimiento.DEVOLUCION)")
+    List<Long> citasCobradasEnElPunto(@Param("sesionIds") Collection<Long> sesionIds,
+                                      @Param("desde") LocalDateTime desde,
+                                      @Param("hasta") LocalDateTime hasta);
+
+    @Query("SELECT COUNT(p), COALESCE(SUM(p.montoRecibido - p.total), 0) FROM Purchase p " +
+           "WHERE p.montoRecibido IS NOT NULL AND p.montoRecibido > p.total AND p.id IN (" +
+           "SELECT m.purchaseId FROM MovimientoCaja m WHERE m.sesionCajaId IN :sesionIds " +
+           "AND m.fecha BETWEEN :desde AND :hasta " +
+           "AND m.tipo = veterinaria.vargasvet.domain.enums.TipoMovimiento.INGRESO " +
+           "AND m.metodoPago = veterinaria.vargasvet.domain.enums.MetodoPago.EFECTIVO AND m.purchaseId IS NOT NULL)")
+    List<Object[]> vueltosDelPunto(@Param("sesionIds") Collection<Long> sesionIds,
+                                   @Param("desde") LocalDateTime desde,
+                                   @Param("hasta") LocalDateTime hasta);
 }
