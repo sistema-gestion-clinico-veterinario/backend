@@ -33,4 +33,9 @@ public interface SesionCajaRepository extends JpaRepository<SesionCaja, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM SesionCaja s WHERE s.id = :id AND s.companyId = :companyId")
     Optional<SesionCaja> bloquearPorIdYCompany(@Param("id") Long id, @Param("companyId") Integer companyId);
+    @Query("SELECT s FROM SesionCaja s WHERE s.cajaId = :cajaId AND s.abiertaAt <= :hasta " +
+           "AND (s.cerradaAt IS NULL OR s.cerradaAt >= :desde) ORDER BY s.abiertaAt DESC")
+    java.util.List<SesionCaja> delPuntoEnElPeriodo(@Param("cajaId") Long cajaId,
+                                                   @Param("desde") java.time.LocalDateTime desde,
+                                                   @Param("hasta") java.time.LocalDateTime hasta);
 }

@@ -63,4 +63,10 @@ public interface VentaLibreDetalleRepository extends JpaRepository<VentaLibreDet
             @Param("productoId") Long productoId,
             @Param("categoriaId") Long categoriaId,
             @Param("marcaId") Long marcaId);
+    @Query("SELECT pr.id AS productoId, pr.sku AS sku, pr.nombre AS nombre, SUM(d.cantidad) AS cantidad, " +
+           "COALESCE(SUM(d.subtotal), 0) AS monto " +
+           "FROM VentaLibreDetalle d JOIN d.purchase p JOIN d.producto pr " +
+           "WHERE p.id IN :purchaseIds AND p.paymentStatus <> veterinaria.vargasvet.domain.enums.PaymentStatus.REFUNDED " +
+           "GROUP BY pr.id, pr.sku, pr.nombre")
+    List<ProductoVendidoEnElPeriodo> productosDeLasVentas(@Param("purchaseIds") java.util.Collection<Long> purchaseIds);
 }

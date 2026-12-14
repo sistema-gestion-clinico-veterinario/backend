@@ -41,6 +41,20 @@ class PuntoCobroControllerAccesoTest {
                 .contains("LEER");
     }
 
+    @Test
+    void asignarCajerosEsExclusivoDeAdministradores() throws Exception {
+        assertSoloAdministradores(regla("cajeros", Long.class, Integer.class));
+        assertSoloAdministradores(regla("asignarCajeros", Long.class, Integer.class,
+                veterinaria.vargasvet.dto.request.AsignarCajerosRequest.class));
+    }
+
+    @Test
+    void elReporteYLosPuntosPropiosSeAbrenAlPersonalDeCajaYElServicioFiltraPorAsignacion() throws Exception {
+        assertThat(regla("mios", Integer.class)).contains("VISTA_CAJA").contains("LEER");
+        assertThat(regla("reporte", Long.class, Integer.class, java.time.LocalDate.class, java.time.LocalDate.class))
+                .contains("VISTA_CAJA").contains("LEER");
+    }
+
     private void assertSoloAdministradores(String regla) {
         assertThat(regla)
                 .contains("hasPurpose('COMPANY_ADMIN')")
