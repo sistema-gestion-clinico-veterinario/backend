@@ -1,2 +1,3 @@
 fecha_utc,url,estado_http,solicitudes,bytes_transferidos,gramos_co2e_swd4,gramos_co2e_swd3,navegador,duracion_ms
 "2026-12-08T01:43:49.655Z","https://systemvetfrontend.vercel.app/clinicaveterinariavargasvet/login","200",40,335480,"0.0497","0.1285","chrome 158.0.8127.88",4523
+"2026-12-15T09:55:06.799Z","https://systemvetfrontend.vercel.app/clinicaveterinariavargasvet/login","200",40,335458,"0.0497","0.1285","chrome 158.0.8127.88",5725
