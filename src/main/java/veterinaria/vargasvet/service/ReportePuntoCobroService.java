@@ -83,7 +83,46 @@ public class ReportePuntoCobroService {
                 totales(filas, unidades), ingresosPorMetodo(filas),
                 sesionIds.isEmpty() ? new Vueltos(0, BigDecimal.ZERO) : vueltos(sesionIds, desdeHora, hastaHora),
                 masVendidos, menosVendidos, vendedores(filas, companyId), turnos(sesiones, filas),
-                cajerosDePuntoService.asignadosDe(cajaId, companyId));
+                cajerosDePuntoService.asignadosDe(cajaId, companyId),
+                porDia(sesionIds, ini, fin), porHora(sesionIds, desdeHora, hastaHora));
+    }
+
+    private List<ReportePuntoCobroResponse.Dia> porDia(List<Long> sesionIds, LocalDate ini, LocalDate fin) {
+        Map<LocalDate, BigDecimal> ingresos = new HashMap<>();
+        Map<LocalDate, BigDecimal> egresos = new HashMap<>();
+        Map<LocalDate, Long> cobros = new HashMap<>();
+        if (!sesionIds.isEmpty()) {
+            for (MovimientoCajaRepository.TotalPorDia fila : movimientoCajaRepository
+                    .totalesPorDia(sesionIds, ini.atStartOfDay(), fin.atTime(LocalTime.MAX))) {
+                if (fila.getTipo() == TipoMovimiento.INGRESO) {
+                    ingresos.put(fila.getDia(), fila.getTotal());
+                    cobros.put(fila.getDia(), fila.getCantidad());
+                } else {
+                    egresos.put(fila.getDia(), fila.getTotal());
+                }
+            }
+        }
+        List<ReportePuntoCobroResponse.Dia> dias = new ArrayList<>();
+        for (LocalDate dia = ini; !dia.isAfter(fin); dia = dia.plusDays(1)) {
+            dias.add(new ReportePuntoCobroResponse.Dia(dia, ingresos.getOrDefault(dia, BigDecimal.ZERO),
+                    egresos.getOrDefault(dia, BigDecimal.ZERO), cobros.getOrDefault(dia, 0L)));
+        }
+        return dias;
+    }
+
+    private List<ReportePuntoCobroResponse.Hora> porHora(List<Long> sesionIds, LocalDateTime desde, LocalDateTime hasta) {
+        Map<Integer, MovimientoCajaRepository.TotalPorHora> porHora = new HashMap<>();
+        if (!sesionIds.isEmpty()) {
+            movimientoCajaRepository.totalesPorHora(sesionIds, desde, hasta)
+                    .forEach(fila -> porHora.put(fila.getHora(), fila));
+        }
+        List<ReportePuntoCobroResponse.Hora> horas = new ArrayList<>();
+        for (int hora = 0; hora < 24; hora++) {
+            MovimientoCajaRepository.TotalPorHora fila = porHora.get(hora);
+            horas.add(new ReportePuntoCobroResponse.Hora(hora, fila == null ? 0 : fila.getCantidad(),
+                    fila == null ? BigDecimal.ZERO : fila.getTotal()));
+        }
+        return horas;
     }
 
     private Totales totales(List<TotalDelPunto> filas, long unidades) {

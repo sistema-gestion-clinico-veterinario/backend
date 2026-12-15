@@ -262,4 +262,55 @@ class ReportePuntoCobroServiceTest {
         assertThatThrownBy(() -> service.reporte(SEDE, 2L, DESDE, HASTA)).isInstanceOf(AccessDeniedException.class);
         verify(sesionCajaRepository, never()).delPuntoEnElPeriodo(any(), any(), any());
     }
+
+    @Test
+    void rellenaConCeroLosDiasSinMovimientosYArmaLas24Horas() {
+        datosDelPunto();
+        when(movimientoCajaRepository.totalesPorDia(anyCollection(), any(), any())).thenReturn(List.of(
+                new MovimientoCajaRepository.TotalPorDia() {
+                    public LocalDate getDia() { return LocalDate.of(2026, 12, 3); }
+                    public TipoMovimiento getTipo() { return TipoMovimiento.INGRESO; }
+                    public Long getCantidad() { return 4L; }
+                    public BigDecimal getTotal() { return new BigDecimal("120.00"); }
+                },
+                new MovimientoCajaRepository.TotalPorDia() {
+                    public LocalDate getDia() { return LocalDate.of(2026, 12, 3); }
+                    public TipoMovimiento getTipo() { return TipoMovimiento.EGRESO; }
+                    public Long getCantidad() { return 1L; }
+                    public BigDecimal getTotal() { return new BigDecimal("15.00"); }
+                }));
+        when(movimientoCajaRepository.totalesPorHora(anyCollection(), any(), any())).thenReturn(List.of(
+                new MovimientoCajaRepository.TotalPorHora() {
+                    public Integer getHora() { return 9; }
+                    public Long getCantidad() { return 3L; }
+                    public BigDecimal getTotal() { return new BigDecimal("75.00"); }
+                }));
+
+        var r = service.reporte(SEDE, 1L, DESDE, HASTA);
+
+        assertThat(r.porDia()).hasSize(14);
+        assertThat(r.porDia().get(0).fecha()).isEqualTo(DESDE);
+        assertThat(r.porDia().get(13).fecha()).isEqualTo(HASTA);
+        var tres = r.porDia().get(2);
+        assertThat(tres.ingresos()).isEqualByComparingTo("120.00");
+        assertThat(tres.egresos()).isEqualByComparingTo("15.00");
+        assertThat(tres.cobros()).isEqualTo(4);
+        assertThat(r.porDia().get(3).ingresos()).isEqualByComparingTo("0");
+        assertThat(r.porHora()).hasSize(24);
+        assertThat(r.porHora().get(9).cobros()).isEqualTo(3);
+        assertThat(r.porHora().get(9).ingresos()).isEqualByComparingTo("75.00");
+        assertThat(r.porHora().get(10).cobros()).isZero();
+    }
+
+    @Test
+    void sinTurnosLasSeriesVienenEnCeroSinConsultar() {
+        when(sesionCajaRepository.delPuntoEnElPeriodo(any(), any(), any())).thenReturn(List.of());
+
+        var r = service.reporte(SEDE, 1L, DESDE, HASTA);
+
+        assertThat(r.porDia()).hasSize(14).allMatch(d -> d.ingresos().signum() == 0);
+        assertThat(r.porHora()).hasSize(24).allMatch(h -> h.cobros() == 0);
+        verify(movimientoCajaRepository, never()).totalesPorDia(any(), any(), any());
+        verify(movimientoCajaRepository, never()).totalesPorHora(any(), any(), any());
+    }
 }

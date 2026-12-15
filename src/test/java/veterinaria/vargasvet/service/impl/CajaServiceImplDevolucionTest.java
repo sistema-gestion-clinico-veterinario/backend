@@ -70,7 +70,8 @@ class CajaServiceImplDevolucionTest {
     @BeforeEach
     void setUp() {
         service = new CajaServiceImpl(movimientoRepo, citaRepository, purchaseRepository, sesionCajaRepository,
-                auditLogService, usuarioRepository, puntoCobroService, cajaRepository);
+                auditLogService, usuarioRepository, puntoCobroService, cajaRepository,
+                org.mockito.Mockito.mock(veterinaria.vargasvet.service.ControlDeTurnoDeCaja.class));
         UsuarioPrincipal principal = new UsuarioPrincipal(10, "ana@example.test", "", List.of(), 7,
                 2, RoleScope.STAFF, RolePurpose.COMPANY_ADMIN, 0L);
         SecurityContextHolder.getContext().setAuthentication(
