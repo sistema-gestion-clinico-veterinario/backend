@@ -13,6 +13,7 @@ import veterinaria.vargasvet.dto.request.AccountStatusRequest;
 import veterinaria.vargasvet.dto.response.ApoderadoEstadoResponse;
 import veterinaria.vargasvet.dto.request.ApoderadoRequest;
 import veterinaria.vargasvet.dto.request.AltaClienteRequest;
+import veterinaria.vargasvet.dto.request.ReenvioInvitacionesRequest;
 import veterinaria.vargasvet.dto.response.ApoderadoListResponse;
 import veterinaria.vargasvet.dto.response.AltaClienteResponse;
 import veterinaria.vargasvet.dto.response.ReenvioMasivoInvitacionesResponse;
@@ -113,10 +114,19 @@ public class ApoderadoController {
 
     @PostMapping("/resend-invitations")
     @PreAuthorize("@accesoValidator.can('VISTA_CLIENTES', 'MODIFICAR')")
-    public ResponseEntity<ApiResponse<ReenvioMasivoInvitacionesResponse>> reenviarInvitacionesPendientes(
-            @RequestParam(required = false) Integer companyId) {
-        ReenvioMasivoInvitacionesResponse resultado = reenvioMasivoInvitacionesService.reenviarPendientes(companyId);
-        return ResponseEntity.ok(new ApiResponse<>(true, "Invitaciones reenviadas", resultado));
+    public ResponseEntity<ApiResponse<ReenvioMasivoInvitacionesResponse>> reenviarInvitaciones(
+            @RequestParam(required = false) Integer companyId,
+            @Valid @RequestBody ReenvioInvitacionesRequest request) {
+        ReenvioMasivoInvitacionesResponse lote = reenvioMasivoInvitacionesService.iniciar(companyId, request.ids());
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(new ApiResponse<>(true, "Envío de invitaciones iniciado", lote));
+    }
+
+    @GetMapping("/resend-invitations/{loteId}")
+    @PreAuthorize("@accesoValidator.can('VISTA_CLIENTES', 'MODIFICAR')")
+    public ResponseEntity<ApiResponse<ReenvioMasivoInvitacionesResponse>> consultarReenvio(@PathVariable Long loteId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Avance del envío de invitaciones",
+                reenvioMasivoInvitacionesService.consultar(loteId)));
     }
 
     @PostMapping("/{id}/portal-access")
