@@ -40,6 +40,10 @@ import org.springframework.data.domain.Pageable;
 @RequiredArgsConstructor
 public class CartillaServiceImpl implements CartillaService {
 
+    private static final EnumSet<EstadoControlPreventivo> ESTADOS_SIN_CITA = EnumSet.of(
+            EstadoControlPreventivo.PROGRAMADO, EstadoControlPreventivo.PROXIMO,
+            EstadoControlPreventivo.PENDIENTE, EstadoControlPreventivo.ATRASADO);
+
     private static final EnumSet<EstadoControlPreventivo> ESTADOS_ABIERTOS = EnumSet.of(
             EstadoControlPreventivo.PROGRAMADO, EstadoControlPreventivo.PROXIMO,
             EstadoControlPreventivo.PENDIENTE, EstadoControlPreventivo.ATRASADO,
@@ -176,8 +180,9 @@ public class CartillaServiceImpl implements CartillaService {
                     return historiaClinicaRepository.save(nueva);
                 });
 
-        ControlPreventivo controlAplicado = completarControl(request.getControlPreventivoId(), mascota,
-                tipo, tipoVacuna);
+        ControlPreventivo controlAplicado = request.getControlPreventivoId() != null
+                ? completarControl(request.getControlPreventivoId(), mascota, tipo, tipoVacuna)
+                : cerrarControlPendiente(mascota, tipo, tipoVacuna, nombre, aplicacion);
 
         Cita cobro = citaProgramada != null
                 ? citaProgramada
@@ -369,14 +374,18 @@ public class CartillaServiceImpl implements CartillaService {
         if (Boolean.FALSE.equals(request.getProgramarProximoControl())) return null;
         if (request.getFechaProxima() != null) return request.getFechaProxima();
         if (request.getIntervaloCantidad() != null && request.getIntervaloUnidad() != null) {
-            return switch (request.getIntervaloUnidad()) {
-                case DIAS -> aplicacion.plusDays(request.getIntervaloCantidad());
-                case SEMANAS -> aplicacion.plusWeeks(request.getIntervaloCantidad());
-                case MESES -> aplicacion.plusMonths(request.getIntervaloCantidad());
-            };
+            return sumarIntervalo(aplicacion, request.getIntervaloCantidad(), request.getIntervaloUnidad());
         }
         if (request.getPeriodicidadMeses() != null) return aplicacion.plusMonths(request.getPeriodicidadMeses());
         return null;
+    }
+
+    private static LocalDate sumarIntervalo(LocalDate fecha, int cantidad, IntervaloUnidad unidad) {
+        return switch (unidad) {
+            case DIAS -> fecha.plusDays(cantidad);
+            case SEMANAS -> fecha.plusWeeks(cantidad);
+            case MESES -> fecha.plusMonths(cantidad);
+        };
     }
 
     private void validarDatosAplicacion(CartillaAplicacionRequest request) {
@@ -444,12 +453,80 @@ public class CartillaServiceImpl implements CartillaService {
         if (!ESTADOS_ABIERTOS.contains(control.getEstado())) {
             throw new IllegalArgumentException("El control seleccionado ya fue cerrado");
         }
+        return marcarAplicado(control);
+    }
+
+    private ControlPreventivo marcarAplicado(ControlPreventivo control) {
         control.setEstado(EstadoControlPreventivo.APLICADO);
         control.setCitaSuspende(null);
+        return guardarEstado(control);
+    }
+
+    private ControlPreventivo guardarEstado(ControlPreventivo control) {
         control.setEstadoModificadoPor(actor());
         control.setFechaModificacionEstado(AppClock.now());
         control.setUpdatedBy(actor());
         return controlRepository.save(control);
+    }
+
+    private static boolean coincideControl(ControlPreventivo control, TipoVacuna vacuna, String nombre) {
+        return vacuna != null
+                ? control.getTipoVacuna() != null && vacuna.getId().equals(control.getTipoVacuna().getId())
+                : control.getNombreControl() != null && control.getNombreControl().equalsIgnoreCase(nombre);
+    }
+
+    private List<ControlPreventivo> controlesSinCita(Mascota mascota, TipoControlPreventivo tipo,
+                                                     TipoVacuna vacuna, String nombre) {
+        return controlRepository.findByMascotaIdAndTipoAndEstadoInOrderByFechaRecomendadaAsc(
+                        mascota.getId(), tipo, ESTADOS_SIN_CITA).stream()
+                .filter(control -> coincideControl(control, vacuna, nombre))
+                .toList();
+    }
+
+    private ControlPreventivo cerrarControlPendiente(Mascota mascota, TipoControlPreventivo tipo,
+                                                     TipoVacuna vacuna, String nombre, LocalDate aplicacion) {
+        LocalDate limite = aplicacion.plusDays(7);
+        return controlesSinCita(mascota, tipo, vacuna, nombre).stream()
+                .filter(control -> !control.getFechaRecomendada().isAfter(limite))
+                .reduce((anterior, siguiente) -> siguiente)
+                .map(this::marcarAplicado)
+                .orElse(null);
+    }
+
+    private void reabrirControl(ControlPreventivo control) {
+        control.setEstado(estadoParaFecha(control.getFechaRecomendada()));
+        guardarEstado(control);
+    }
+
+    private void cancelarControlesSiguientes(Mascota mascota, TipoControlPreventivo tipo, TipoVacuna vacuna,
+                                             String nombre, LocalDate fecha) {
+        if (fecha == null) return;
+        controlesSinCita(mascota, tipo, vacuna, nombre).stream()
+                .filter(control -> control.getFechaRecomendada().equals(fecha))
+                .forEach(control -> {
+                    control.setEstado(EstadoControlPreventivo.CANCELADO);
+                    guardarEstado(control);
+                });
+    }
+
+    private void moverControlSiguiente(Mascota mascota, TipoControlPreventivo tipo, TipoVacuna vacuna,
+                                       String nombre, LocalDate anterior, LocalDate nueva) {
+        if (java.util.Objects.equals(anterior, nueva)) return;
+        List<ControlPreventivo> abiertos = controlesSinCita(mascota, tipo, vacuna, nombre);
+        ControlPreventivo actual = anterior == null ? null : abiertos.stream()
+                .filter(control -> control.getFechaRecomendada().equals(anterior)).findFirst().orElse(null);
+        boolean yaExisteEnLaNueva = nueva != null && abiertos.stream()
+                .anyMatch(control -> control.getFechaRecomendada().equals(nueva));
+        if (actual == null) {
+            crearSiguienteControl(mascota, tipo, vacuna, nombre, nueva, actor());
+        } else if (nueva == null || yaExisteEnLaNueva) {
+            actual.setEstado(EstadoControlPreventivo.CANCELADO);
+            guardarEstado(actual);
+        } else {
+            actual.setFechaRecomendada(nueva);
+            actual.setEstado(estadoParaFecha(nueva));
+            guardarEstado(actual);
+        }
     }
 
     private void crearSiguienteControl(Mascota mascota, TipoControlPreventivo tipo, TipoVacuna vacuna,
@@ -555,8 +632,10 @@ public class CartillaServiceImpl implements CartillaService {
     public CartillaAplicacionResponse editarVacunacion(Long id, CartillaAplicacionEditRequest request) {
         RegistroVacuna registro = vacunaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de vacuna no encontrado"));
-        validarCompany(registro.getHistoriaClinica().getMascota());
+        Mascota mascota = mascotaEditable(registro.getHistoriaClinica().getMascota(), registro.getActivo());
 
+        LocalDate fechaAnterior = registro.getFechaAplicacion();
+        LocalDate proximaAnterior = registro.getFechaProximaDosis();
         if (request.getFechaAplicacion() != null) registro.setFechaAplicacion(request.getFechaAplicacion());
         if (request.getLote() != null) registro.setLote(normalizar(request.getLote()));
         if (request.getFechaVencimientoProducto() != null) registro.setFechaVencimientoProducto(request.getFechaVencimientoProducto());
@@ -567,12 +646,26 @@ public class CartillaServiceImpl implements CartillaService {
         if (request.getPesoKg() != null) registro.setPesoKg(request.getPesoKg());
         if (request.getObservaciones() != null) registro.setObservaciones(normalizar(request.getObservaciones()));
         if (request.getIntervaloCantidad() != null) registro.setIntervaloCantidad(request.getIntervaloCantidad());
-        if (request.getIntervaloUnidad() != null) registro.setIntervaloUnidad(IntervaloUnidad.valueOf(request.getIntervaloUnidad()));
+        if (request.getIntervaloUnidad() != null) registro.setIntervaloUnidad(request.getIntervaloUnidad());
 
+        validarEdicion(registro.getFechaAplicacion(), registro.getFechaVencimientoProducto(), registro.getDosis(),
+                registro.getUnidadDosis(), registro.getIntervaloCantidad(), registro.getIntervaloUnidad());
+        boolean cambioFecha = !registro.getFechaAplicacion().equals(fechaAnterior);
+        LocalDate proxima = proximaEditada(registro.getFechaAplicacion(),
+                cambioFecha || request.getIntervaloCantidad() != null || request.getIntervaloUnidad() != null,
+                proximaAnterior, registro.getIntervaloCantidad(), registro.getIntervaloUnidad(),
+                registro.getPeriodicidadMeses());
+        validarFechas(mascota, registro.getFechaAplicacion(), proxima);
+        if (cambioFecha && registro.getTipoVacuna() != null) {
+            validarSinDuplicado(mascota, TipoControlPreventivo.VACUNACION, registro.getTipoVacuna(), null,
+                    registro.getFechaAplicacion());
+        }
+        registro.setFechaProximaDosis(proxima);
         registro.setUpdatedBy(actor());
         vacunaRepository.save(registro);
+        moverControlSiguiente(mascota, TipoControlPreventivo.VACUNACION, registro.getTipoVacuna(),
+                registro.getNombreVacuna(), proximaAnterior, proxima);
 
-        Mascota mascota = registro.getHistoriaClinica().getMascota();
         auditLogService.log("EDITAR_VACUNACION_CARTILLA", "Cartilla",
                 "Se edito la vacuna " + registro.getNombreVacuna() + " de " + mascota.getNombreCompleto());
 
@@ -584,8 +677,10 @@ public class CartillaServiceImpl implements CartillaService {
     public CartillaAplicacionResponse editarDesparasitacion(Long id, CartillaAplicacionEditRequest request) {
         RegistroDesparasitacion registro = desparasitacionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de desparasitacion no encontrado"));
-        validarCompany(registro.getHistoriaClinica().getMascota());
+        Mascota mascota = mascotaEditable(registro.getHistoriaClinica().getMascota(), registro.getActivo());
 
+        LocalDate fechaAnterior = registro.getFechaAplicacion();
+        LocalDate proximaAnterior = registro.getFechaProximaAplicacion();
         if (request.getFechaAplicacion() != null) registro.setFechaAplicacion(request.getFechaAplicacion());
         if (request.getLote() != null) registro.setLote(normalizar(request.getLote()));
         if (request.getFechaVencimientoProducto() != null) registro.setFechaVencimientoProducto(request.getFechaVencimientoProducto());
@@ -596,12 +691,26 @@ public class CartillaServiceImpl implements CartillaService {
         if (request.getPesoKg() != null) registro.setPesoKg(request.getPesoKg());
         if (request.getObservaciones() != null) registro.setObservaciones(normalizar(request.getObservaciones()));
         if (request.getIntervaloCantidad() != null) registro.setIntervaloCantidad(request.getIntervaloCantidad());
-        if (request.getIntervaloUnidad() != null) registro.setIntervaloUnidad(IntervaloUnidad.valueOf(request.getIntervaloUnidad()));
+        if (request.getIntervaloUnidad() != null) registro.setIntervaloUnidad(request.getIntervaloUnidad());
 
+        validarEdicion(registro.getFechaAplicacion(), registro.getFechaVencimientoProducto(), registro.getDosis(),
+                registro.getUnidadDosis(), registro.getIntervaloCantidad(), registro.getIntervaloUnidad());
+        boolean cambioFecha = !registro.getFechaAplicacion().equals(fechaAnterior);
+        LocalDate proxima = proximaEditada(registro.getFechaAplicacion(),
+                cambioFecha || request.getIntervaloCantidad() != null || request.getIntervaloUnidad() != null,
+                proximaAnterior, registro.getIntervaloCantidad(), registro.getIntervaloUnidad(),
+                registro.getPeriodicidadMeses());
+        validarFechas(mascota, registro.getFechaAplicacion(), proxima);
+        if (cambioFecha && registro.getTipoDesparasitante() != null) {
+            validarSinDuplicado(mascota, TipoControlPreventivo.DESPARASITACION, null,
+                    registro.getTipoDesparasitante(), registro.getFechaAplicacion());
+        }
+        registro.setFechaProximaAplicacion(proxima);
         registro.setUpdatedBy(actor());
         desparasitacionRepository.save(registro);
+        moverControlSiguiente(mascota, TipoControlPreventivo.DESPARASITACION, null,
+                registro.getProducto(), proximaAnterior, proxima);
 
-        Mascota mascota = registro.getHistoriaClinica().getMascota();
         auditLogService.log("EDITAR_DESPARASITACION_CARTILLA", "Cartilla",
                 "Se edito la desparasitacion " + registro.getProducto() + " de " + mascota.getNombreCompleto());
 
@@ -613,15 +722,21 @@ public class CartillaServiceImpl implements CartillaService {
     public void cambiarEstadoVacunacion(Long id, boolean activo) {
         RegistroVacuna registro = vacunaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de vacuna no encontrado"));
-        validarCompany(registro.getHistoriaClinica().getMascota());
+        Mascota mascota = mascotaBloqueada(registro.getHistoriaClinica().getMascota());
+        if (Boolean.valueOf(activo).equals(registro.getActivo())) return;
+        if (activo && registro.getTipoVacuna() != null) {
+            validarSinDuplicado(mascota, TipoControlPreventivo.VACUNACION, registro.getTipoVacuna(), null,
+                    registro.getFechaAplicacion());
+        }
 
         registro.setActivo(activo);
         registro.setEstadoModificadoPor(actor());
         registro.setFechaModificacionEstado(AppClock.now());
         registro.setUpdatedBy(actor());
         vacunaRepository.save(registro);
+        sincronizarControles(mascota, TipoControlPreventivo.VACUNACION, registro.getTipoVacuna(),
+                registro.getNombreVacuna(), registro.getControlPreventivo(), registro.getFechaProximaDosis(), activo);
 
-        Mascota mascota = registro.getHistoriaClinica().getMascota();
         auditLogService.log(activo ? "ACTIVAR_VACUNACION" : "DESACTIVAR_VACUNACION", "Cartilla",
                 (activo ? "Se activo" : "Se desactivo") + " la vacuna " + registro.getNombreVacuna()
                         + " de " + mascota.getNombreCompleto());
@@ -632,18 +747,72 @@ public class CartillaServiceImpl implements CartillaService {
     public void cambiarEstadoDesparasitacion(Long id, boolean activo) {
         RegistroDesparasitacion registro = desparasitacionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de desparasitacion no encontrado"));
-        validarCompany(registro.getHistoriaClinica().getMascota());
+        Mascota mascota = mascotaBloqueada(registro.getHistoriaClinica().getMascota());
+        if (Boolean.valueOf(activo).equals(registro.getActivo())) return;
+        if (activo && registro.getTipoDesparasitante() != null) {
+            validarSinDuplicado(mascota, TipoControlPreventivo.DESPARASITACION, null,
+                    registro.getTipoDesparasitante(), registro.getFechaAplicacion());
+        }
 
         registro.setActivo(activo);
         registro.setEstadoModificadoPor(actor());
         registro.setFechaModificacionEstado(AppClock.now());
         registro.setUpdatedBy(actor());
         desparasitacionRepository.save(registro);
+        sincronizarControles(mascota, TipoControlPreventivo.DESPARASITACION, null, registro.getProducto(),
+                registro.getControlPreventivo(), registro.getFechaProximaAplicacion(), activo);
 
-        Mascota mascota = registro.getHistoriaClinica().getMascota();
         auditLogService.log(activo ? "ACTIVAR_DESPARASITACION" : "DESACTIVAR_DESPARASITACION", "Cartilla",
                 (activo ? "Se activo" : "Se desactivo") + " la desparasitacion " + registro.getProducto()
                         + " de " + mascota.getNombreCompleto());
+    }
+
+    private Mascota mascotaBloqueada(Mascota referencia) {
+        Mascota mascota = mascotaRepository.findByIdForUpdate(referencia.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Mascota no encontrada"));
+        validarCompany(mascota);
+        petOwnershipService.assertOperable(mascota);
+        return mascota;
+    }
+
+    private Mascota mascotaEditable(Mascota referencia, Boolean activo) {
+        Mascota mascota = mascotaBloqueada(referencia);
+        if (!Boolean.TRUE.equals(activo)) {
+            throw new IllegalArgumentException("Active la aplicacion para poder editarla");
+        }
+        return mascota;
+    }
+
+    private void sincronizarControles(Mascota mascota, TipoControlPreventivo tipo, TipoVacuna vacuna, String nombre,
+                                      ControlPreventivo aplicado, LocalDate proxima, boolean activo) {
+        if (activo) {
+            if (aplicado != null && ESTADOS_SIN_CITA.contains(aplicado.getEstado())) marcarAplicado(aplicado);
+            crearSiguienteControl(mascota, tipo, vacuna, nombre, proxima, actor());
+        } else {
+            if (aplicado != null && aplicado.getEstado() == EstadoControlPreventivo.APLICADO) reabrirControl(aplicado);
+            cancelarControlesSiguientes(mascota, tipo, vacuna, nombre, proxima);
+        }
+    }
+
+    private void validarEdicion(LocalDate aplicacion, LocalDate vencimiento, BigDecimal dosis, String unidadDosis,
+                                Integer cantidad, IntervaloUnidad unidad) {
+        if ((cantidad == null) != (unidad == null)) {
+            throw new IllegalArgumentException("El intervalo requiere cantidad y unidad");
+        }
+        if (dosis != null && (unidadDosis == null || unidadDosis.isBlank())) {
+            throw new IllegalArgumentException("Indique la unidad de la dosis");
+        }
+        if (vencimiento != null && vencimiento.isBefore(aplicacion)) {
+            throw new IllegalArgumentException("No se puede aplicar un producto vencido");
+        }
+    }
+
+    private LocalDate proximaEditada(LocalDate aplicacion, boolean recalcular, LocalDate proximaActual,
+                                     Integer cantidad, IntervaloUnidad unidad, Integer periodicidadMeses) {
+        if (proximaActual == null || !recalcular) return proximaActual;
+        if (cantidad != null && unidad != null) return sumarIntervalo(aplicacion, cantidad, unidad);
+        if (periodicidadMeses != null) return aplicacion.plusMonths(periodicidadMeses);
+        return proximaActual;
     }
 
     private CartillaAplicacionResponse toResponse(RegistroVacuna registro) {

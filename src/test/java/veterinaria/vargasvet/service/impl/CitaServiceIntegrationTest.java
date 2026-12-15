@@ -148,6 +148,21 @@ class CitaServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("Finalizar una cita de vacunación sin registrar la aplicación es rechazado")
+    void finalizarCitaPreventivaSinRegistrarLaAplicacionEsRechazado() {
+        Cita cita = crearCita(EstadoCita.EN_PROCESO, LocalDateTime.now().minusMinutes(20));
+        var servicio = cita.getServicio();
+        servicio.setTipoControlPreventivo(veterinaria.vargasvet.domain.enums.TipoControlServicio.VACUNACION);
+        serviciosVeterinariosRepository.saveAndFlush(servicio);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> citaService.finalizarServicio(cita.getId(), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cartilla");
+
+        assertThat(citaRepository.findById(cita.getId()).orElseThrow().getEstado()).isEqualTo(EstadoCita.EN_PROCESO);
+    }
+
+    @Test
     @DisplayName("[CP-RF28-01] Iniciar atención reutiliza la historia clínica existente")
     void iniciarAtencionReutilizaHistoriaClinicaExistente() {
         Cita cita = crearCita(EstadoCita.PROGRAMADA, LocalDateTime.now().minusMinutes(20));

@@ -334,6 +334,10 @@ public class CitaServiceImpl implements CitaService {
         if (requiereConsultaClinica(cita)) {
             throw new IllegalArgumentException("Las atenciones médicas se completan cerrando su consulta clínica");
         }
+        if (cita.getServicio() != null && cita.getServicio().getTipoControlPreventivo() != null
+                && cita.getServicio().getTipoControlPreventivo() != TipoControlServicio.NO_APLICA) {
+            throw new IllegalArgumentException("Las vacunaciones y desparasitaciones se completan registrando la aplicación en la cartilla");
+        }
         if (cita.getEstado() != EstadoCita.EN_PROCESO) {
             throw new IllegalArgumentException("Solo se puede finalizar un servicio que está en proceso");
         }

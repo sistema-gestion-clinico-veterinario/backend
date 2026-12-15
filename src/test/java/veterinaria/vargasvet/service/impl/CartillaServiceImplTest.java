@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import veterinaria.vargasvet.realtime.PublicadorTiempoReal;
 import veterinaria.vargasvet.domain.entity.*;
 import veterinaria.vargasvet.domain.enums.*;
+import veterinaria.vargasvet.dto.request.CartillaAplicacionEditRequest;
 import veterinaria.vargasvet.dto.request.CartillaAplicacionRequest;
 import veterinaria.vargasvet.dto.response.CartillaAplicacionResponse;
 import veterinaria.vargasvet.repository.*;
@@ -20,8 +21,10 @@ import veterinaria.vargasvet.service.AuditLogService;
 import veterinaria.vargasvet.util.AppClock;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -456,6 +459,215 @@ class CartillaServiceImplTest {
             assertThat(recordatorio.getMensajeWhatsApp())
                     .contains("Hola, Ana", "Patitas Felices", "Tobby", "Nobivac Parvo-C", "responde a este mensaje");
         });
+    }
+
+    @Test
+    @DisplayName("Registrar sin elegir el control cierra el pendiente de la misma vacuna")
+    void registrarSinControlCierraElPendienteDeLaMismaVacuna() {
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+        when(empleadoRepository.findActiveByUserId(11)).thenReturn(Optional.of(veterinario));
+        when(serviciosRepository.findById(40L)).thenReturn(Optional.of(servicio));
+        when(tipoVacunaRepository.findById(50L)).thenReturn(Optional.of(vacuna));
+        when(historiaClinicaRepository.findByMascotaId(20L)).thenReturn(Optional.of(historia));
+        when(controlRepository.findByMascotaIdAndTipoAndEstadoInOrderByFechaRecomendadaAsc(
+                eq(20L), eq(TipoControlPreventivo.VACUNACION), any())).thenReturn(List.of(pendiente));
+        when(controlRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(citaRepository.save(any())).thenAnswer(inv -> {
+            Cita cita = inv.getArgument(0);
+            cita.setId(80L);
+            cita.setNumeroCita("CIT-TEST");
+            return cita;
+        });
+        when(vacunaRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        CartillaAplicacionRequest request = new CartillaAplicacionRequest();
+        request.setMascotaId(20L);
+        request.setServicioId(40L);
+        request.setTipoVacunaId(50L);
+        request.setFechaAplicacion(AppClock.today());
+        request.setIntervaloCantidad(21);
+        request.setIntervaloUnidad(IntervaloUnidad.DIAS);
+
+        conSeguridad(() -> service.registrarVacunacion(request));
+
+        assertThat(pendiente.getEstado()).isEqualTo(EstadoControlPreventivo.APLICADO);
+        ArgumentCaptor<RegistroVacuna> registro = ArgumentCaptor.forClass(RegistroVacuna.class);
+        verify(vacunaRepository).save(registro.capture());
+        assertThat(registro.getValue().getControlPreventivo()).isSameAs(pendiente);
+    }
+
+    @Test
+    @DisplayName("Registrar sin elegir el control no cierra uno de otra vacuna ni uno lejano")
+    void registrarSinControlNoCierraControlesAjenos() {
+        TipoVacuna otra = new TipoVacuna();
+        otra.setId(51L);
+        ControlPreventivo deOtraVacuna = controlDe(71L, otra, AppClock.today().minusDays(5));
+        ControlPreventivo lejano = controlDe(72L, vacuna, AppClock.today().plusDays(60));
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+        when(empleadoRepository.findActiveByUserId(11)).thenReturn(Optional.of(veterinario));
+        when(serviciosRepository.findById(40L)).thenReturn(Optional.of(servicio));
+        when(tipoVacunaRepository.findById(50L)).thenReturn(Optional.of(vacuna));
+        when(historiaClinicaRepository.findByMascotaId(20L)).thenReturn(Optional.of(historia));
+        when(controlRepository.findByMascotaIdAndTipoAndEstadoInOrderByFechaRecomendadaAsc(
+                eq(20L), eq(TipoControlPreventivo.VACUNACION), any())).thenReturn(List.of(deOtraVacuna, lejano));
+        when(citaRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(vacunaRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        CartillaAplicacionRequest request = new CartillaAplicacionRequest();
+        request.setMascotaId(20L);
+        request.setServicioId(40L);
+        request.setTipoVacunaId(50L);
+        request.setFechaAplicacion(AppClock.today());
+        request.setProgramarProximoControl(false);
+
+        conSeguridad(() -> service.registrarVacunacion(request));
+
+        assertThat(deOtraVacuna.getEstado()).isEqualTo(EstadoControlPreventivo.ATRASADO);
+        assertThat(lejano.getEstado()).isEqualTo(EstadoControlPreventivo.PROGRAMADO);
+    }
+
+    @Test
+    @DisplayName("Desactivar una vacunación reabre su control y cancela el siguiente")
+    void desactivarVacunacionReabreElControlYCancelaElSiguiente() {
+        pendiente.setFechaRecomendada(AppClock.today().minusDays(10));
+        pendiente.setEstado(EstadoControlPreventivo.APLICADO);
+        ControlPreventivo siguiente = controlDe(73L, vacuna, AppClock.today().plusDays(21));
+        RegistroVacuna registro = registroVacuna(AppClock.today(), AppClock.today().plusDays(21));
+        when(vacunaRepository.findById(90L)).thenReturn(Optional.of(registro));
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+        when(controlRepository.findByMascotaIdAndTipoAndEstadoInOrderByFechaRecomendadaAsc(
+                eq(20L), eq(TipoControlPreventivo.VACUNACION), any())).thenReturn(List.of(siguiente));
+        when(controlRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        conSeguridad(() -> { service.cambiarEstadoVacunacion(90L, false); return null; });
+
+        assertThat(registro.getActivo()).isFalse();
+        assertThat(pendiente.getEstado()).isEqualTo(EstadoControlPreventivo.ATRASADO);
+        assertThat(siguiente.getEstado()).isEqualTo(EstadoControlPreventivo.CANCELADO);
+    }
+
+    @Test
+    @DisplayName("Reactivar una vacunación vuelve a cerrar su control y programa el siguiente")
+    void reactivarVacunacionCierraElControlYProgramaElSiguiente() {
+        pendiente.setFechaRecomendada(AppClock.today().minusDays(10));
+        pendiente.setEstado(EstadoControlPreventivo.ATRASADO);
+        RegistroVacuna registro = registroVacuna(AppClock.today(), AppClock.today().plusDays(21));
+        registro.setActivo(false);
+        when(vacunaRepository.findById(90L)).thenReturn(Optional.of(registro));
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+        when(controlRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        conSeguridad(() -> { service.cambiarEstadoVacunacion(90L, true); return null; });
+
+        assertThat(registro.getActivo()).isTrue();
+        assertThat(pendiente.getEstado()).isEqualTo(EstadoControlPreventivo.APLICADO);
+        ArgumentCaptor<ControlPreventivo> guardados = ArgumentCaptor.forClass(ControlPreventivo.class);
+        verify(controlRepository, atLeastOnce()).save(guardados.capture());
+        assertThat(guardados.getAllValues()).anySatisfy(control -> {
+            assertThat(control.getId()).isNull();
+            assertThat(control.getFechaRecomendada()).isEqualTo(AppClock.today().plusDays(21));
+        });
+    }
+
+    @Test
+    @DisplayName("Reactivar se rechaza si ya hay otra aplicación vigente igual ese día")
+    void reactivarVacunacionRechazaDuplicados() {
+        RegistroVacuna registro = registroVacuna(AppClock.today(), null);
+        registro.setActivo(false);
+        when(vacunaRepository.findById(90L)).thenReturn(Optional.of(registro));
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+        when(vacunaRepository.existsByHistoriaClinicaMascotaIdAndTipoVacunaIdAndFechaAplicacionAndActivoTrue(
+                20L, 50L, AppClock.today())).thenReturn(true);
+
+        assertThatThrownBy(() -> conSeguridad(() -> { service.cambiarEstadoVacunacion(90L, true); return null; }))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Ya existe");
+        assertThat(registro.getActivo()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Editar la fecha recalcula la próxima dosis y mueve el control siguiente")
+    void editarLaFechaMueveElControlSiguiente() {
+        LocalDate hoy = AppClock.today();
+        RegistroVacuna registro = registroVacuna(hoy, hoy.plusDays(21));
+        registro.setIntervaloCantidad(21);
+        registro.setIntervaloUnidad(IntervaloUnidad.DIAS);
+        ControlPreventivo siguiente = controlDe(73L, vacuna, hoy.plusDays(21));
+        when(vacunaRepository.findById(90L)).thenReturn(Optional.of(registro));
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+        when(controlRepository.findByMascotaIdAndTipoAndEstadoInOrderByFechaRecomendadaAsc(
+                eq(20L), eq(TipoControlPreventivo.VACUNACION), any())).thenReturn(List.of(siguiente));
+        when(controlRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        CartillaAplicacionEditRequest request = new CartillaAplicacionEditRequest();
+        request.setFechaAplicacion(hoy.minusDays(2));
+
+        conSeguridad(() -> service.editarVacunacion(90L, request));
+
+        assertThat(registro.getFechaAplicacion()).isEqualTo(hoy.minusDays(2));
+        assertThat(registro.getFechaProximaDosis()).isEqualTo(hoy.plusDays(19));
+        assertThat(siguiente.getFechaRecomendada()).isEqualTo(hoy.plusDays(19));
+    }
+
+    @Test
+    @DisplayName("Editar rechaza fecha futura, producto vencido, registro desactivado y dosis sin unidad")
+    void editarValidaLosDatos() {
+        LocalDate hoy = AppClock.today();
+        RegistroVacuna registro = registroVacuna(hoy, null);
+        when(vacunaRepository.findById(90L)).thenReturn(Optional.of(registro));
+        when(mascotaRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(mascota));
+
+        CartillaAplicacionEditRequest futura = new CartillaAplicacionEditRequest();
+        futura.setFechaAplicacion(hoy.plusDays(1));
+        assertThatThrownBy(() -> conSeguridad(() -> service.editarVacunacion(90L, futura)))
+                .hasMessageContaining("futura");
+
+        CartillaAplicacionEditRequest vencida = new CartillaAplicacionEditRequest();
+        vencida.setFechaVencimientoProducto(hoy.minusDays(1));
+        assertThatThrownBy(() -> conSeguridad(() -> service.editarVacunacion(90L, vencida)))
+                .hasMessageContaining("vencido");
+
+        CartillaAplicacionEditRequest sinUnidad = new CartillaAplicacionEditRequest();
+        sinUnidad.setDosis(new BigDecimal("1.0"));
+        assertThatThrownBy(() -> conSeguridad(() -> service.editarVacunacion(90L, sinUnidad)))
+                .hasMessageContaining("unidad");
+
+        registro.setActivo(false);
+        assertThatThrownBy(() -> conSeguridad(() -> service.editarVacunacion(90L, new CartillaAplicacionEditRequest())))
+                .hasMessageContaining("Active");
+        verify(vacunaRepository, never()).save(any());
+    }
+
+    private <T> T conSeguridad(Supplier<T> accion) {
+        try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::isSuperAdmin).thenReturn(true);
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(11);
+            security.when(SecurityUtils::getCurrentUserEmail).thenReturn("vet@example.com");
+            return accion.get();
+        }
+    }
+
+    private ControlPreventivo controlDe(Long id, TipoVacuna tipo, LocalDate fecha) {
+        ControlPreventivo control = new ControlPreventivo();
+        control.setId(id);
+        control.setMascota(mascota);
+        control.setTipo(TipoControlPreventivo.VACUNACION);
+        control.setTipoVacuna(tipo);
+        control.setNombreControl("Control " + id);
+        control.setFechaRecomendada(fecha);
+        control.setEstado(fecha.isBefore(AppClock.today()) ? EstadoControlPreventivo.ATRASADO : EstadoControlPreventivo.PROGRAMADO);
+        return control;
+    }
+
+    private RegistroVacuna registroVacuna(LocalDate aplicacion, LocalDate proxima) {
+        RegistroVacuna registro = new RegistroVacuna();
+        registro.setId(90L);
+        registro.setHistoriaClinica(historia);
+        registro.setTipoVacuna(vacuna);
+        registro.setNombreVacuna(vacuna.getNombre());
+        registro.setControlPreventivo(pendiente);
+        registro.setFechaAplicacion(aplicacion);
+        registro.setFechaProximaDosis(proxima);
+        registro.setActivo(true);
+        return registro;
     }
 
     private Usuario usuario(Integer id, String nombre, String apellido) {

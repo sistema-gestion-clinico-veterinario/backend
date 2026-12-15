@@ -28,4 +28,5 @@ public class AplicacionPreventivaResponse {
     private String sitioAplicacion;
     private BigDecimal pesoKg;
     private String observaciones;
+    private Boolean activo;
 }

@@ -173,7 +173,7 @@ class RF33Test {
     }
 
     @Test
-    @DisplayName("[CP-RF33-01] Rechaza el cierre con vacunacion aplicada sin los datos de la vacuna")
+    @DisplayName("[CP-RF33-01] Rechaza el cierre con vacunacion aplicada sin indicar cual fue la vacuna")
     void cpRf3301_rechazaVacunacionAplicadaSinDatos() {
         Consulta consulta = crearConsultaAbierta();
         CerrarConsultaRequest request = cierreCompleto(consulta);
@@ -191,7 +191,7 @@ class RF33Test {
     }
 
     @Test
-    @DisplayName("[CP-RF33-02] Rechaza el cierre con desparasitacion aplicada sin los datos del producto")
+    @DisplayName("[CP-RF33-02] Rechaza el cierre con desparasitacion aplicada sin indicar cual fue el producto")
     void cpRf3302_rechazaDesparasitacionAplicadaSinDatos() {
         Consulta consulta = crearConsultaAbierta();
         CerrarConsultaRequest request = cierreCompleto(consulta);
@@ -204,6 +204,43 @@ class RF33Test {
                 .hasMessageContaining("desparasitación aplicada");
 
         assertThat(registroDesparasitacionRepository.count()).isZero();
+        assertThat(consultaRepository.findById(consultaId).orElseThrow().getEstado())
+                .isEqualTo(EstadoConsulta.ABIERTA);
+    }
+
+    @Test
+    @DisplayName("[CP-RF33-04] Cierra con vacunacion y desparasitacion aplicadas en otra veterinaria con solo la observacion")
+    void cpRf3304_cierraConLaObservacionSinRegistrarLaAplicacion() {
+        Consulta consulta = crearConsultaAbierta();
+
+        CerrarConsultaRequest request = cierreCompleto(consulta);
+        request.setVacunacionAplicada(true);
+        request.setObservacionVacunacion("Antirrabica aplicada en otra veterinaria en octubre");
+        request.setDesparasitacionAplicada(true);
+        request.setObservacionDesparasitacion("Drontal Plus aplicado en su casa");
+
+        consultaService.cerrarConsulta(consulta.getId(), request);
+
+        var cerrada = consultaRepository.findById(consulta.getId()).orElseThrow();
+        assertThat(cerrada.getEstado()).isEqualTo(EstadoConsulta.CERRADA);
+        assertThat(cerrada.getObservacionVacunacion()).contains("Antirrabica");
+        assertThat(registroVacunaRepository.count()).isZero();
+        assertThat(registroDesparasitacionRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("[CP-RF33-04] Rechaza la vacunacion aplicada si la observacion esta en blanco")
+    void cpRf3304_rechazaObservacionEnBlanco() {
+        Consulta consulta = crearConsultaAbierta();
+        CerrarConsultaRequest request = cierreCompleto(consulta);
+        request.setVacunacionAplicada(true);
+        request.setObservacionVacunacion("   ");
+        request.setDesparasitacionAplicada(false);
+
+        Long consultaId = consulta.getId();
+        assertThatThrownBy(() -> consultaService.cerrarConsulta(consultaId, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("vacuna aplicada");
         assertThat(consultaRepository.findById(consultaId).orElseThrow().getEstado())
                 .isEqualTo(EstadoConsulta.ABIERTA);
     }
