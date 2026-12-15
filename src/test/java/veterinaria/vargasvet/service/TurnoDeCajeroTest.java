@@ -91,10 +91,10 @@ class TurnoDeCajeroTest {
     }
 
     @Test
-    void dosDiasSeguidosSeEscribenSeparadosYSoloFechasSeResume() {
+    void dosDiasSeguidosSeEscribenSeparadosYSoloFechasMuestraElProximoTurno() {
         assertThat(turno.resumen(List.of(plantilla(DiaSemana.LUNES, 9, 17), plantilla(DiaSemana.MARTES, 9, 17))))
                 .isEqualTo("Lun, Mar 09:00–17:00");
-        assertThat(turno.resumen(List.of(fecha(LUNES, 9, 17)))).isEqualTo("Turnos por fecha");
+        assertThat(turno.resumen(List.of(fecha(LUNES, 9, 17), fecha(LUNES.plusDays(1), 10, 12)))).isEqualTo("Próx. 14/12 09:00–17:00");
     }
 
     @Test
