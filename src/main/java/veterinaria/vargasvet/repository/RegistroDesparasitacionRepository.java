@@ -25,7 +25,7 @@ public interface RegistroDesparasitacionRepository extends JpaRepository<Registr
 
     @Query("SELECT h.mascota.id AS mascotaId, MAX(r.fechaAplicacion) AS fecha " +
            "FROM RegistroDesparasitacion r JOIN r.historiaClinica h " +
-           "WHERE h.mascota.id IN :mascotaIds GROUP BY h.mascota.id")
+           "WHERE h.mascota.id IN :mascotaIds AND r.activo = true GROUP BY h.mascota.id")
     List<UltimaAplicacionPorMascota> findUltimasAplicacionesPorMascota(
             @Param("mascotaIds") List<Long> mascotaIds);
 

@@ -141,12 +141,20 @@ public class ControlPreventivoServiceImpl implements ControlPreventivoService {
     @Transactional(readOnly = true)
     public List<AplicacionPreventivaResponse> listarAplicaciones(Long mascotaId) {
         obtenerMascotaAutorizada(mascotaId);
-        return listarAplicacionesAutorizadas(mascotaId);
+        return listarAplicacionesAutorizadas(mascotaId, true);
     }
 
-    private List<AplicacionPreventivaResponse> listarAplicacionesAutorizadas(Long mascotaId) {
+    @Override
+    @Transactional(readOnly = true)
+    public List<AplicacionPreventivaResponse> listarAplicacionesVigentes(Long mascotaId) {
+        obtenerMascotaAutorizada(mascotaId);
+        return listarAplicacionesAutorizadas(mascotaId, false);
+    }
+
+    private List<AplicacionPreventivaResponse> listarAplicacionesAutorizadas(Long mascotaId, boolean incluirInactivas) {
         List<AplicacionPreventivaResponse> resultado = new ArrayList<>();
-        vacunaRepository.findByHistoriaClinicaMascotaIdOrderByFechaAplicacionDesc(mascotaId).forEach(v -> resultado.add(
+        vacunaRepository.findByHistoriaClinicaMascotaIdOrderByFechaAplicacionDesc(mascotaId).stream()
+                .filter(v -> incluirInactivas || !Boolean.FALSE.equals(v.getActivo())).forEach(v -> resultado.add(
                 AplicacionPreventivaResponse.builder().id(v.getId()).tipo(TipoControlPreventivo.VACUNACION)
                         .nombreControl(v.getNombreVacuna()).fechaAplicacion(v.getFechaAplicacion())
                         .periodicidadMeses(v.getPeriodicidadMeses()).fechaProximaAplicacion(v.getFechaProximaDosis())
@@ -155,8 +163,9 @@ public class ControlPreventivoServiceImpl implements ControlPreventivoService {
                         .lote(v.getLote()).fechaVencimientoProducto(v.getFechaVencimientoProducto())
                         .dosis(v.getDosis()).unidadDosis(v.getUnidadDosis())
                         .viaAdministracion(v.getViaAdministracion()).sitioAplicacion(v.getSitioAplicacion())
-                        .pesoKg(v.getPesoKg()).observaciones(v.getObservaciones()).build()));
-        desparasitacionRepository.findByHistoriaClinicaMascotaIdOrderByFechaAplicacionDesc(mascotaId).forEach(d -> resultado.add(
+                        .pesoKg(v.getPesoKg()).observaciones(v.getObservaciones()).activo(v.getActivo()).build()));
+        desparasitacionRepository.findByHistoriaClinicaMascotaIdOrderByFechaAplicacionDesc(mascotaId).stream()
+                .filter(d -> incluirInactivas || !Boolean.FALSE.equals(d.getActivo())).forEach(d -> resultado.add(
                 AplicacionPreventivaResponse.builder().id(d.getId()).tipo(TipoControlPreventivo.DESPARASITACION)
                         .nombreControl(d.getProducto()).fechaAplicacion(d.getFechaAplicacion())
                         .periodicidadMeses(d.getPeriodicidadMeses()).fechaProximaAplicacion(d.getFechaProximaAplicacion())
@@ -165,7 +174,7 @@ public class ControlPreventivoServiceImpl implements ControlPreventivoService {
                         .lote(d.getLote()).fechaVencimientoProducto(d.getFechaVencimientoProducto())
                         .dosis(d.getDosis()).unidadDosis(d.getUnidadDosis())
                         .viaAdministracion(d.getViaAdministracion()).sitioAplicacion(d.getSitioAplicacion())
-                        .pesoKg(d.getPesoKg()).observaciones(d.getObservaciones()).build()));
+                        .pesoKg(d.getPesoKg()).observaciones(d.getObservaciones()).activo(d.getActivo()).build()));
         resultado.sort((a, b) -> b.getFechaAplicacion().compareTo(a.getFechaAplicacion()));
         return resultado;
     }
@@ -178,7 +187,7 @@ public class ControlPreventivoServiceImpl implements ControlPreventivoService {
                 .vacunas(listarTiposVacuna(mascota))
                 .desparasitantes(listarTiposDesparasitante(mascota))
                 .controles(listarControlesAutorizados(mascotaId))
-                .aplicaciones(listarAplicacionesAutorizadas(mascotaId))
+                .aplicaciones(listarAplicacionesAutorizadas(mascotaId, true))
                 .build();
     }
 

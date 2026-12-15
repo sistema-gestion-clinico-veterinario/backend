@@ -286,7 +286,7 @@ public class HistoriaClinicaServiceImpl implements HistoriaClinicaService {
         response.setConsultas(consultas);
         if (mascota != null && controlPreventivoService != null) {
             response.setControlesPreventivos(controlPreventivoService.listarControles(mascota.getId()));
-            response.setAplicacionesPreventivas(controlPreventivoService.listarAplicaciones(mascota.getId()));
+            response.setAplicacionesPreventivas(controlPreventivoService.listarAplicacionesVigentes(mascota.getId()));
         }
         return response;
     }
