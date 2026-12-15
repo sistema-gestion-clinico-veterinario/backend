@@ -105,4 +105,41 @@ class MovimientoCajaReportePuntoTest {
         assertThat(((Number) fila[0]).longValue()).isEqualTo(1L);
         assertThat(new BigDecimal(fila[1].toString())).isEqualByComparingTo("50.00");
     }
+
+    @Test
+    void lasSeriesPorDiaSeparanIngresosYEgresosYOmitenDevoluciones() {
+        guardar(1, TipoMovimiento.INGRESO, ConceptoMovimiento.VENTA_PRODUCTO, MetodoPago.EFECTIVO, "30.00", "ana@x.pe", null, 5L, DENTRO);
+        guardar(1, TipoMovimiento.INGRESO, ConceptoMovimiento.VENTA_PRODUCTO, MetodoPago.YAPE, "20.00", "ana@x.pe", null, 6L, DENTRO.plusHours(2));
+        guardar(1, TipoMovimiento.EGRESO, ConceptoMovimiento.GASTO_OPERATIVO, MetodoPago.EFECTIVO, "10.00", "ana@x.pe", null, null, DENTRO);
+        guardar(1, TipoMovimiento.DEVOLUCION, ConceptoMovimiento.CANCELACION_DEVOLUCION, MetodoPago.EFECTIVO, "99.00", "ana@x.pe", 1L, null, DENTRO);
+        guardar(1, TipoMovimiento.INGRESO, ConceptoMovimiento.VENTA_PRODUCTO, MetodoPago.EFECTIVO, "40.00", "ana@x.pe", null, 7L, DENTRO.plusDays(1));
+        guardar(2, TipoMovimiento.INGRESO, ConceptoMovimiento.VENTA_PRODUCTO, MetodoPago.EFECTIVO, "500.00", "otro@x.pe", null, 8L, DENTRO);
+
+        var filas = movimientos.totalesPorDia(List.of(1L), DESDE, HASTA);
+
+        assertThat(filas).hasSize(3);
+        var ingresoDelDia = filas.stream().filter(f -> f.getTipo() == TipoMovimiento.INGRESO
+                && f.getDia().equals(DENTRO.toLocalDate())).findFirst().orElseThrow();
+        assertThat(ingresoDelDia.getCantidad()).isEqualTo(2L);
+        assertThat(ingresoDelDia.getTotal()).isEqualByComparingTo("50.00");
+        assertThat(filas).noneMatch(f -> f.getTipo() == TipoMovimiento.DEVOLUCION);
+        assertThat(filas.stream().filter(f -> f.getTipo() == TipoMovimiento.EGRESO).findFirst().orElseThrow().getTotal())
+                .isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void lasSeriesPorHoraAgrupanSoloIngresosPorHoraDelDia() {
+        guardar(1, TipoMovimiento.INGRESO, ConceptoMovimiento.VENTA_PRODUCTO, MetodoPago.EFECTIVO, "30.00", "ana@x.pe", null, 5L, DENTRO);
+        guardar(1, TipoMovimiento.INGRESO, ConceptoMovimiento.VENTA_PRODUCTO, MetodoPago.EFECTIVO, "20.00", "ana@x.pe", null, 6L, DENTRO.plusMinutes(30));
+        guardar(1, TipoMovimiento.INGRESO, ConceptoMovimiento.VENTA_PRODUCTO, MetodoPago.EFECTIVO, "15.00", "ana@x.pe", null, 7L, DENTRO.plusHours(5));
+        guardar(1, TipoMovimiento.EGRESO, ConceptoMovimiento.GASTO_OPERATIVO, MetodoPago.EFECTIVO, "99.00", "ana@x.pe", null, null, DENTRO);
+
+        var filas = movimientos.totalesPorHora(List.of(1L), DESDE, HASTA);
+
+        assertThat(filas).hasSize(2);
+        var diez = filas.stream().filter(f -> f.getHora() == 10).findFirst().orElseThrow();
+        assertThat(diez.getCantidad()).isEqualTo(2L);
+        assertThat(diez.getTotal()).isEqualByComparingTo("50.00");
+        assertThat(filas.stream().filter(f -> f.getHora() == 15).findFirst().orElseThrow().getTotal()).isEqualByComparingTo("15.00");
+    }
 }

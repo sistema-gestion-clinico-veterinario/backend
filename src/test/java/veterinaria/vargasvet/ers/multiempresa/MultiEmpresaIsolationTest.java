@@ -227,7 +227,7 @@ class MultiEmpresaIsolationTest {
                 mock(AuditLogService.class), usuarioRepository,
                 new veterinaria.vargasvet.service.PuntoCobroService(cajaRepository, sesionCajaRepository, usuarioRepository,
                         new veterinaria.vargasvet.security.CajaDispositivoCookie(), mock(AuditLogService.class), companyRepository),
-                cajaRepository);
+                cajaRepository, mock(veterinaria.vargasvet.service.ControlDeTurnoDeCaja.class));
     }
 
     @AfterEach

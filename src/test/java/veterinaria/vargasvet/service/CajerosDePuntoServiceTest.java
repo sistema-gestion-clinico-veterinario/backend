@@ -18,14 +18,20 @@ import veterinaria.vargasvet.domain.enums.RolePurpose;
 import veterinaria.vargasvet.domain.enums.RoleScope;
 import veterinaria.vargasvet.dto.response.CajerosDePuntoResponse;
 import veterinaria.vargasvet.dto.response.PuntoCobroAsignadoResponse;
+import veterinaria.vargasvet.exception.ResourceNotFoundException;
 import veterinaria.vargasvet.repository.CajaCajeroRepository;
 import veterinaria.vargasvet.repository.CajaRepository;
+import veterinaria.vargasvet.domain.enums.DiaSemana;
+import veterinaria.vargasvet.repository.HorarioDeEmpleado;
 import veterinaria.vargasvet.repository.EmpleadoRepository;
+import veterinaria.vargasvet.repository.HorarioEmpleadoRepository;
 import veterinaria.vargasvet.repository.UsuarioRepository;
 import veterinaria.vargasvet.security.UsuarioPrincipal;
 
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,13 +54,14 @@ class CajerosDePuntoServiceTest {
     @Mock EmpleadoRepository empleadoRepository;
     @Mock UsuarioRepository usuarioRepository;
     @Mock AuditLogService auditLogService;
+    @Mock HorarioEmpleadoRepository horarioEmpleadoRepository;
 
     private CajerosDePuntoService service;
 
     @BeforeEach
     void setUp() {
         service = new CajerosDePuntoService(cajaRepository, cajaCajeroRepository, empleadoRepository,
-                usuarioRepository, auditLogService);
+                usuarioRepository, auditLogService, new TurnoDeCajero(horarioEmpleadoRepository));
         lenient().when(cajaRepository.findByIdAndCompanyId(1L, SEDE)).thenReturn(Optional.of(caja(1L, "Caja 1")));
         lenient().when(cajaRepository.findByIdAndCompanyId(2L, SEDE)).thenReturn(Optional.of(caja(2L, "Caja 2")));
         lenient().when(cajaRepository.findByCompanyIdOrderByNombreAsc(SEDE))
@@ -228,5 +235,70 @@ class CajerosDePuntoServiceTest {
         assertThatThrownBy(() -> service.reemplazar(SEDE, 1L, List.of(999)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(cajaCajeroRepository, never()).save(any());
+    }
+
+    @Test
+    void cadaPersonaMuestraSuHorarioYMarcaSinHorarioAQuienNoLoTiene() {
+        sesion(RolePurpose.COMPANY_ADMIN, 10, SEDE);
+        Empleado ana = empleado(21, "Ana", "Pérez", true);
+        ana.setId(501L);
+        Empleado luis = empleado(22, "Luis", "Rojas", true);
+        luis.setId(502L);
+        when(empleadoRepository.findAllByCompanyId(SEDE)).thenReturn(List.of(ana, luis));
+        when(horarioEmpleadoRepository.findVigentesDeLaEmpresa(eq(SEDE), any())).thenReturn(List.of(
+                new HorarioDeEmpleado(1L, 501L, null, DiaSemana.LUNES, LocalTime.of(8, 0), LocalTime.of(13, 0), true),
+                new HorarioDeEmpleado(2L, 501L, null, DiaSemana.MARTES, LocalTime.of(8, 0), LocalTime.of(13, 0), true)));
+
+        var respuesta = service.listar(SEDE, 1L);
+
+        var porId = respuesta.disponibles().stream().collect(Collectors.toMap(c -> c.usuarioId(), c -> c));
+        assertThat(porId.get(21).horario()).isEqualTo("Lun, Mar 08:00–13:00");
+        assertThat(porId.get(21).sinHorario()).isFalse();
+        assertThat(porId.get(22).horario()).isNull();
+        assertThat(porId.get(22).sinHorario()).isTrue();
+    }
+
+    @Test
+    void elAvisoDeHorarioListaLosPuntosDondeLaPersonaEsCajera() {
+        sesion(RolePurpose.COMPANY_ADMIN, 10, SEDE);
+        Empleado ana = empleado(21, "Ana", "Pérez", true);
+        ana.setId(501L);
+        when(empleadoRepository.findByIdAndCompanyId(501L, SEDE)).thenReturn(Optional.of(ana));
+        when(cajaCajeroRepository.findByUsuarioIdAndCompanyId(21, SEDE)).thenReturn(List.of(asignacion(2L, 21)));
+        when(horarioEmpleadoRepository.findVigentesDelEmpleado(eq(501L), any())).thenReturn(List.of());
+
+        var aviso = service.avisoDeHorario(SEDE, 501L);
+
+        assertThat(aviso.nombre()).isEqualTo("Ana Pérez");
+        assertThat(aviso.puntos()).containsExactly("Caja 2");
+        assertThat(aviso.sinHorario()).isTrue();
+        assertThat(aviso.horario()).isNull();
+    }
+
+    @Test
+    void elAvisoDeHorarioNoMencionaPuntosSiNoEsCajera() {
+        sesion(RolePurpose.COMPANY_ADMIN, 10, SEDE);
+        Empleado ana = empleado(21, "Ana", "Pérez", true);
+        ana.setId(501L);
+        when(empleadoRepository.findByIdAndCompanyId(501L, SEDE)).thenReturn(Optional.of(ana));
+        when(cajaCajeroRepository.findByUsuarioIdAndCompanyId(21, SEDE)).thenReturn(List.of());
+        when(horarioEmpleadoRepository.findVigentesDelEmpleado(eq(501L), any())).thenReturn(List.of());
+
+        assertThat(service.avisoDeHorario(SEDE, 501L).puntos()).isEmpty();
+    }
+
+    @Test
+    void elAvisoDeHorarioEsSoloParaElAdministrador() {
+        sesion(RolePurpose.CUSTOM, 21, SEDE);
+
+        assertThatThrownBy(() -> service.avisoDeHorario(SEDE, 501L)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void elAvisoDeHorarioFallaSiElEmpleadoNoEsDeLaSede() {
+        sesion(RolePurpose.COMPANY_ADMIN, 10, SEDE);
+        when(empleadoRepository.findByIdAndCompanyId(999L, SEDE)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.avisoDeHorario(SEDE, 999L)).isInstanceOf(ResourceNotFoundException.class);
     }
 }

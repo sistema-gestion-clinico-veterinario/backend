@@ -39,6 +39,14 @@ public interface HorarioEmpleadoRepository extends JpaRepository<HorarioEmpleado
     @Query(SELECCION_DE_HORARIO + "WHERE h.empleado.company.id = :companyId ORDER BY h.empleado.id ASC, " + ORDEN_CRONOLOGICO)
     List<HorarioDeEmpleado> findHorariosDeLaEmpresa(@Param("companyId") Integer companyId);
 
+    @Query(SELECCION_DE_HORARIO + "WHERE h.empleado.id = :empleadoId AND h.activo = true "
+            + "AND (h.fecha IS NULL OR h.fecha >= :desde) ORDER BY " + ORDEN_CRONOLOGICO)
+    List<HorarioDeEmpleado> findVigentesDelEmpleado(@Param("empleadoId") Long empleadoId, @Param("desde") LocalDate desde);
+
+    @Query(SELECCION_DE_HORARIO + "WHERE h.empleado.company.id = :companyId AND h.activo = true "
+            + "AND (h.fecha IS NULL OR h.fecha >= :desde) ORDER BY h.empleado.id ASC, " + ORDEN_CRONOLOGICO)
+    List<HorarioDeEmpleado> findVigentesDeLaEmpresa(@Param("companyId") Integer companyId, @Param("desde") LocalDate desde);
+
     interface TurnoOcupado {
         LocalDate getFecha();
         LocalTime getHoraInicio();

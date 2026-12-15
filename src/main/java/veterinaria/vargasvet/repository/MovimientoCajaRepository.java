@@ -119,4 +119,36 @@ public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja, 
     List<Object[]> vueltosDelPunto(@Param("sesionIds") Collection<Long> sesionIds,
                                    @Param("desde") LocalDateTime desde,
                                    @Param("hasta") LocalDateTime hasta);
+
+    interface TotalPorDia {
+        java.time.LocalDate getDia();
+        TipoMovimiento getTipo();
+        Long getCantidad();
+        BigDecimal getTotal();
+    }
+
+    @Query("SELECT CAST(m.fecha AS date) AS dia, m.tipo AS tipo, COUNT(m) AS cantidad, SUM(m.monto) AS total " +
+           "FROM MovimientoCaja m " +
+           "WHERE m.sesionCajaId IN :sesionIds AND m.fecha BETWEEN :desde AND :hasta " +
+           "AND m.tipo IN (veterinaria.vargasvet.domain.enums.TipoMovimiento.INGRESO, " +
+           "veterinaria.vargasvet.domain.enums.TipoMovimiento.EGRESO) " +
+           "GROUP BY CAST(m.fecha AS date), m.tipo")
+    List<TotalPorDia> totalesPorDia(@Param("sesionIds") Collection<Long> sesionIds,
+                                    @Param("desde") LocalDateTime desde,
+                                    @Param("hasta") LocalDateTime hasta);
+
+    interface TotalPorHora {
+        Integer getHora();
+        Long getCantidad();
+        BigDecimal getTotal();
+    }
+
+    @Query("SELECT EXTRACT(HOUR FROM m.fecha) AS hora, COUNT(m) AS cantidad, SUM(m.monto) AS total " +
+           "FROM MovimientoCaja m " +
+           "WHERE m.sesionCajaId IN :sesionIds AND m.fecha BETWEEN :desde AND :hasta " +
+           "AND m.tipo = veterinaria.vargasvet.domain.enums.TipoMovimiento.INGRESO " +
+           "GROUP BY EXTRACT(HOUR FROM m.fecha)")
+    List<TotalPorHora> totalesPorHora(@Param("sesionIds") Collection<Long> sesionIds,
+                                      @Param("desde") LocalDateTime desde,
+                                      @Param("hasta") LocalDateTime hasta);
 }

@@ -20,6 +20,7 @@ import veterinaria.vargasvet.dto.request.VincularPuntoCobroRequest;
 import veterinaria.vargasvet.dto.response.EstadoEquipoResponse;
 import veterinaria.vargasvet.dto.response.PuntoCobroResponse;
 import veterinaria.vargasvet.dto.request.AsignarCajerosRequest;
+import veterinaria.vargasvet.dto.response.AvisoHorarioCajeroResponse;
 import veterinaria.vargasvet.dto.response.CajerosDePuntoResponse;
 import veterinaria.vargasvet.dto.response.PuntoCobroAsignadoResponse;
 import veterinaria.vargasvet.dto.response.ReportePuntoCobroResponse;
@@ -112,5 +113,13 @@ public class PuntoCobroController {
             @PathVariable Long id, @RequestParam Integer companyId, @Valid @RequestBody AsignarCajerosRequest body) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Cajeros actualizados",
                 cajerosDePuntoService.reemplazar(companyId, id, body.usuarioIds())));
+    }
+
+    @GetMapping("/cajeros/aviso-horario")
+    @PreAuthorize("@accesoValidator.hasPurpose('COMPANY_ADMIN') or @accesoValidator.hasPurpose('PLATFORM_ADMIN')")
+    public ResponseEntity<ApiResponse<AvisoHorarioCajeroResponse>> avisoDeHorario(
+            @RequestParam Integer companyId, @RequestParam Long empleadoId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Aviso recuperado",
+                cajerosDePuntoService.avisoDeHorario(companyId, empleadoId)));
     }
 }

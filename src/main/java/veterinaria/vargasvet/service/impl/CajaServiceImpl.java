@@ -59,6 +59,7 @@ public class CajaServiceImpl implements CajaService {
     private final veterinaria.vargasvet.repository.UsuarioRepository usuarioRepository;
     private final veterinaria.vargasvet.service.PuntoCobroService puntoCobroService;
     private final veterinaria.vargasvet.repository.CajaRepository cajaRepository;
+    private final veterinaria.vargasvet.service.ControlDeTurnoDeCaja controlDeTurno;
 
     private static final List<MetodoPago> DIGITALES = List.of(MetodoPago.YAPE, MetodoPago.PLIN, MetodoPago.TARJETA);
 
@@ -359,6 +360,7 @@ public class CajaServiceImpl implements CajaService {
         if (sesionCajaRepository.findFirstByCajaIdAndEstado(caja.getId(), EstadoSesionCaja.ABIERTA).isPresent()) {
             throw new IllegalArgumentException("La caja de «" + caja.getNombre() + "» ya se encuentra abierta");
         }
+        controlDeTurno.validarApertura(caja, request.getCompanyId());
         Integer usuarioId = SecurityUtils.getCurrentUserId();
         sesionCajaRepository.findFirstByAbiertaPorUsuarioIdAndEstado(usuarioId, EstadoSesionCaja.ABIERTA)
                 .ifPresent(otra -> {
