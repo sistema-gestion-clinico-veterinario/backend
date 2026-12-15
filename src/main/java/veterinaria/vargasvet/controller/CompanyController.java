@@ -8,8 +8,13 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import veterinaria.vargasvet.dto.ApiResponse;
 import veterinaria.vargasvet.dto.request.CompanyDTO;
+import veterinaria.vargasvet.dto.request.CompanyOperatingHourDTO;
+import veterinaria.vargasvet.dto.response.HorariosAfectadosResponse;
+import veterinaria.vargasvet.service.horarios.ImpactoDelHorarioDeLaEmpresa;
 import veterinaria.vargasvet.dto.response.CompanyListResponse;
 import veterinaria.vargasvet.service.CompanyService;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/admin/company")
@@ -17,6 +22,7 @@ import veterinaria.vargasvet.service.CompanyService;
 public class CompanyController {
 
     private final CompanyService companyService;
+    private final ImpactoDelHorarioDeLaEmpresa impactoDelHorario;
 
     @GetMapping
     @PreAuthorize("@accesoValidator.can('VISTA_COMPANY', 'LEER')")
@@ -52,6 +58,14 @@ public class CompanyController {
     public ResponseEntity<ApiResponse<CompanyDTO>> updateCompany(@PathVariable Integer id, @Valid @RequestBody CompanyDTO companyDTO) {
         CompanyDTO updated = companyService.update(id, companyDTO);
         return ResponseEntity.ok(new ApiResponse<>(true, "Datos de la empresa actualizados correctamente", updated));
+    }
+
+    @PostMapping("/{id:\\d+}/operating-hours/impact")
+    @PreAuthorize("@accesoValidator.can('VISTA_COMPANY', 'MODIFICAR')")
+    public ResponseEntity<ApiResponse<HorariosAfectadosResponse>> horariosAfectados(
+            @PathVariable Integer id, @Valid @RequestBody List<@Valid CompanyOperatingHourDTO> horarios) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Empleados con horarios fuera del nuevo horario de la empresa",
+                impactoDelHorario.calcular(id, horarios)));
     }
 
     @PutMapping
