@@ -26,5 +26,11 @@ public interface UsuarioEmpresaCredencialRepository extends JpaRepository<Usuari
            "WHERE c.usuario.id IN :usuarioIds AND c.passwordChanged = true")
     java.util.Set<Integer> usuariosConContrasenaCreada(@Param("usuarioIds") java.util.Collection<Integer> usuarioIds);
 
+    @Query("SELECT DISTINCT c.usuario.id FROM UsuarioEmpresaCredencial c " +
+           "WHERE c.usuario.id IN :usuarioIds AND c.company.id = :companyId " +
+           "AND (c.passwordChanged = true OR c.activatedWithGoogle = true)")
+    java.util.Set<Integer> usuariosConCredencialListaEnEmpresa(
+            @Param("usuarioIds") java.util.Collection<Integer> usuarioIds, @Param("companyId") Integer companyId);
+
     boolean existsByUsuarioIdAndCompanyId(Integer usuarioId, Integer companyId);
 }

@@ -17,6 +17,11 @@ public interface ApoderadoRepository extends JpaRepository<Apoderado, Long> {
 
     java.util.Optional<Apoderado> findFirstByCompany_IdAndDatosPendientesTrue(Integer companyId);
 
+    @Query("SELECT a.id FROM Apoderado a WHERE a.company.id = :companyId AND a.estado = true "
+         + "AND a.estadoAccesoPortal = veterinaria.vargasvet.domain.enums.EstadoAccesoPortalPropietario.INVITACION_PENDIENTE "
+         + "ORDER BY a.id")
+    java.util.List<Long> idsConInvitacionPendiente(@Param("companyId") Integer companyId);
+
     @Query("SELECT a FROM Apoderado a WHERE a.id = :id AND a.company.id = :companyId")
     java.util.Optional<Apoderado> findByIdAndCompanyId(@Param("id") Long id,
                                                         @Param("companyId") Integer companyId);
