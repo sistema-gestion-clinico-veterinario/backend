@@ -254,6 +254,10 @@ public class ConsultaServiceImpl implements ConsultaService {
         }
     }
 
+    private static boolean textoVacio(String texto) {
+        return texto == null || texto.isBlank();
+    }
+
     private List<String> obtenerPendientesCierre(Consulta consulta) {
         List<String> pendientes = new ArrayList<>();
         if (consulta.getMotivoConsulta() == null || consulta.getMotivoConsulta().isBlank()) pendientes.add("Motivo de consulta no registrado");
@@ -262,6 +266,12 @@ public class ConsultaServiceImpl implements ConsultaService {
         if (consulta.getAnamnesis() == null || consulta.getAnamnesis().isBlank()) pendientes.add("Anamnesis no registrada");
         if (consulta.getVacunacionAplicada() == null) pendientes.add("No se indicó si se aplicó vacunación");
         if (consulta.getDesparasitacionAplicada() == null) pendientes.add("No se indicó si se aplicó desparasitación");
+        if (Boolean.TRUE.equals(consulta.getVacunacionAplicada()) && textoVacio(consulta.getObservacionVacunacion())) {
+            pendientes.add("Indique en la observación cuál fue la vacuna aplicada");
+        }
+        if (Boolean.TRUE.equals(consulta.getDesparasitacionAplicada()) && textoVacio(consulta.getObservacionDesparasitacion())) {
+            pendientes.add("Indique en la observación cuál fue la desparasitación aplicada");
+        }
         if (clinicalTemplateService != null) {
             clinicalTemplateService.missingRequiredLabels(consulta).stream()
                     .map(label -> "Campo clínico obligatorio sin completar: " + label)
@@ -357,19 +367,21 @@ public class ConsultaServiceImpl implements ConsultaService {
 
     private void registrarAplicacionesPreventivas(Long consultaId, Consulta consulta, CerrarConsultaRequest request) {
         if (Boolean.TRUE.equals(consulta.getVacunacionAplicada())) {
-            if (request.getRegistroVacunacion() == null) {
-                throw new IllegalArgumentException("Debe registrar los datos de la vacuna aplicada (tipo, fecha e intervalo) para cerrar la consulta");
-            }
-            if (controlPreventivoService != null) {
-                controlPreventivoService.registrarVacunacion(consultaId, request.getRegistroVacunacion());
+            if (request.getRegistroVacunacion() != null) {
+                if (controlPreventivoService != null) {
+                    controlPreventivoService.registrarVacunacion(consultaId, request.getRegistroVacunacion());
+                }
+            } else if (consulta.getObservacionVacunacion() == null || consulta.getObservacionVacunacion().isBlank()) {
+                throw new IllegalArgumentException("Indique en la observación cuál fue la vacuna aplicada para cerrar la consulta");
             }
         }
         if (Boolean.TRUE.equals(consulta.getDesparasitacionAplicada())) {
-            if (request.getRegistroDesparasitacion() == null) {
-                throw new IllegalArgumentException("Debe registrar los datos de la desparasitación aplicada (producto, fecha e intervalo) para cerrar la consulta");
-            }
-            if (controlPreventivoService != null) {
-                controlPreventivoService.registrarDesparasitacion(consultaId, request.getRegistroDesparasitacion());
+            if (request.getRegistroDesparasitacion() != null) {
+                if (controlPreventivoService != null) {
+                    controlPreventivoService.registrarDesparasitacion(consultaId, request.getRegistroDesparasitacion());
+                }
+            } else if (consulta.getObservacionDesparasitacion() == null || consulta.getObservacionDesparasitacion().isBlank()) {
+                throw new IllegalArgumentException("Indique en la observación cuál fue la desparasitación aplicada para cerrar la consulta");
             }
         }
     }

@@ -18,6 +18,8 @@ public interface ControlPreventivoService {
     TipoDesparasitanteResponse crearTipoDesparasitante(TipoDesparasitanteRequest request);
     List<ControlPreventivoResponse> listarControles(Long mascotaId);
     List<AplicacionPreventivaResponse> listarAplicaciones(Long mascotaId);
+
+    List<AplicacionPreventivaResponse> listarAplicacionesVigentes(Long mascotaId);
     CartillaDetalleResponse obtenerDetalleCartilla(Long mascotaId);
     ControlPreventivoResponse programar(Long mascotaId, ControlPreventivoRequest request);
     ControlPreventivoResponse reprogramar(Long controlId, ReprogramarControlPreventivoRequest request);

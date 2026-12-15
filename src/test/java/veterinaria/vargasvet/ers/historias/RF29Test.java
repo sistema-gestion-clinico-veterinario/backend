@@ -69,7 +69,7 @@ class RF29Test {
         AplicacionPreventivaResponse aplicacion = mock(AplicacionPreventivaResponse.class);
         when(historiaRepository.findById(100L)).thenReturn(Optional.of(historia));
         when(preventivoService.listarControles(50L)).thenReturn(List.of(control));
-        when(preventivoService.listarAplicaciones(50L)).thenReturn(List.of(aplicacion));
+        when(preventivoService.listarAplicacionesVigentes(50L)).thenReturn(List.of(aplicacion));
 
         HistoriaClinicaDetalleResponse response = service().getDetalle(100L);
 

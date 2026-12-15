@@ -15,6 +15,8 @@ import java.util.List;
 public interface ControlPreventivoRepository extends JpaRepository<ControlPreventivo, Long> {
     List<ControlPreventivo> findByMascotaIdOrderByFechaRecomendadaDesc(Long mascotaId);
     List<ControlPreventivo> findByCitaSuspendeId(Long citaId);
+    List<ControlPreventivo> findByMascotaIdAndTipoAndEstadoInOrderByFechaRecomendadaAsc(
+            Long mascotaId, TipoControlPreventivo tipo, Collection<EstadoControlPreventivo> estados);
     boolean existsByMascotaIdAndTipoAndEstadoIn(Long mascotaId, TipoControlPreventivo tipo,
                                                 Collection<EstadoControlPreventivo> estados);
     boolean existsByMascotaIdAndTipoVacunaIdAndFechaRecomendadaAndEstadoIn(
