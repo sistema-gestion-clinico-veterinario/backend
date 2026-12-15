@@ -48,7 +48,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ApoderadoServiceImpl implements ApoderadoService {
 
-    private static final long INVITATION_RESEND_COOLDOWN_MINUTES = 5;
+    private static final long INVITATION_RESEND_COOLDOWN_MINUTES = 10;
     private static final long STATE_CHANGE_REPEAT_MINUTES = 2;
 
     @jakarta.persistence.PersistenceContext

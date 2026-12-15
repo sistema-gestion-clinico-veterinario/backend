@@ -318,9 +318,23 @@ class InvitacionActivacionReenvioTest {
 
         assertThatThrownBy(() -> apoderadoService.reenviarInvitacion(40L))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Podrás reenviarla en");
+                .hasMessage("La invitación se envió hace poco. Podrás reenviarla en 8 minutos");
 
         verifyNoInteractions(emailService);
+    }
+
+    @Test
+    void clienteRecibeOtraInvitacionPasadosDiezMinutosDeLaAnterior() {
+        Usuario usuario = usuarioPendiente();
+        usuario.setVerificationTokenExpiresAt(AppClock.now().plusHours(24).minusMinutes(11));
+        when(apoderadoRepository.findByIdAndCompanyId(40L, 3)).thenReturn(Optional.of(apoderado(usuario, true)));
+        when(mascotaRepository.existsByApoderadoIdAndActivoTrue(40L)).thenReturn(true);
+        when(credencialRepository.findAllByUsuarioId(20)).thenReturn(List.of());
+        stubMail();
+
+        apoderadoService.reenviarInvitacion(40L);
+
+        verify(emailService).sendEmailWithRetry(any(), eq("email/welcome-apoderado-template"));
     }
 
     @Test
