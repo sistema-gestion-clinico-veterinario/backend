@@ -21,6 +21,7 @@ import java.util.TreeSet;
 public class TurnoDeCajero {
 
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM");
     private static final String[] DIAS = {"Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"};
 
     private final HorarioEmpleadoRepository horarioEmpleadoRepository;
@@ -73,7 +74,9 @@ public class TurnoDeCajero {
                 .forEach(f -> diasPorTramo.computeIfAbsent(new Tramo(f.horaInicio(), f.horaFin()).texto(),
                         t -> new TreeSet<>()).add(f.diaSemana().ordinal()));
         if (diasPorTramo.isEmpty()) {
-            return filas.isEmpty() ? null : "Turnos por fecha";
+            return filas.stream().filter(f -> f.fecha() != null).findFirst()
+                    .map(f -> "Próx. " + f.fecha().format(DIA) + " " + new Tramo(f.horaInicio(), f.horaFin()).texto())
+                    .orElse(null);
         }
         List<String> partes = new ArrayList<>();
         diasPorTramo.forEach((tramo, dias) -> partes.add(rangos(dias) + " " + tramo));
