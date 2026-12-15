@@ -703,10 +703,12 @@ public class ApoderadoServiceImpl implements ApoderadoService {
         java.util.List<Long> apoderadoIds = resultado.getContent().stream().map(Apoderado::getId).toList();
         java.util.Set<Integer> conContrasena = userIds.isEmpty()
                 ? java.util.Set.of() : credencialRepository.usuariosConContrasenaCreada(userIds);
+        java.util.Set<Integer> activadosEnLaClinica = userIds.isEmpty()
+                ? java.util.Set.of() : credencialRepository.usuariosConCredencialListaEnEmpresa(userIds, resolvedCompanyId);
         java.util.Set<Long> conMascota = apoderadoIds.isEmpty()
                 ? java.util.Set.of() : mascotaRepository.apoderadosConMascotaActiva(apoderadoIds);
         java.util.Set<Integer> informados = consentimientoDatosService.usuariosInformados(userIds, resolvedCompanyId);
-        return resultado.map(a -> toListResponse(a, conContrasena, conMascota, informados));
+        return resultado.map(a -> toListResponse(a, conContrasena, activadosEnLaClinica, conMascota, informados));
     }
 
     private Integer resolverCompanyId(Integer companyIdParam) {
@@ -768,7 +770,8 @@ public class ApoderadoServiceImpl implements ApoderadoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
     }
 
-    private ApoderadoListResponse toListResponse(Apoderado apoderado, java.util.Set<Integer> conContrasena, java.util.Set<Long> conMascota,
+    private ApoderadoListResponse toListResponse(Apoderado apoderado, java.util.Set<Integer> conContrasena,
+                                                 java.util.Set<Integer> activadosEnLaClinica, java.util.Set<Long> conMascota,
                                                  java.util.Set<Integer> informados) {
         ApoderadoListResponse response = new ApoderadoListResponse();
         response.setId(apoderado.getId());
@@ -789,7 +792,10 @@ public class ApoderadoServiceImpl implements ApoderadoService {
                     && veterinaria.vargasvet.util.CuentaPendiente.es(apoderado.getUser(), conContrasena.contains(apoderado.getUser().getId()));
             response.setCuentaPendiente(pendiente);
             response.setPuedeReenviarInvitacion(tieneAccesoPortal(apoderado)
-                    && pendiente && conMascota.contains(apoderado.getId()));
+                    && Boolean.TRUE.equals(apoderado.getEstado())
+                    && apoderado.getEstadoAccesoPortal() == EstadoAccesoPortalPropietario.INVITACION_PENDIENTE
+                    && !activadosEnLaClinica.contains(apoderado.getUser().getId())
+                    && conMascota.contains(apoderado.getId()));
             response.setAvisoInformado(informados.contains(apoderado.getUser().getId()));
         }
         return response;

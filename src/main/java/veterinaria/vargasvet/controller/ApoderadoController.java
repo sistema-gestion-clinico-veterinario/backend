@@ -15,12 +15,14 @@ import veterinaria.vargasvet.dto.request.ApoderadoRequest;
 import veterinaria.vargasvet.dto.request.AltaClienteRequest;
 import veterinaria.vargasvet.dto.response.ApoderadoListResponse;
 import veterinaria.vargasvet.dto.response.AltaClienteResponse;
+import veterinaria.vargasvet.dto.response.ReenvioMasivoInvitacionesResponse;
 import veterinaria.vargasvet.dto.response.UserProfileDTO;
 import veterinaria.vargasvet.dto.response.CitaResponse;
 import veterinaria.vargasvet.service.ApoderadoService;
 import veterinaria.vargasvet.service.CitaService;
 import veterinaria.vargasvet.service.AuditLogService;
 import veterinaria.vargasvet.service.ClientOnboardingService;
+import veterinaria.vargasvet.service.ReenvioMasivoInvitacionesService;
 
 import java.util.List;
 
@@ -33,6 +35,7 @@ public class ApoderadoController {
     private final CitaService citaService;
     private final AuditLogService auditLogService;
     private final ClientOnboardingService clientOnboardingService;
+    private final ReenvioMasivoInvitacionesService reenvioMasivoInvitacionesService;
 
     @GetMapping
     @PreAuthorize("@accesoValidator.can('VISTA_CLIENTES', 'LEER') or @accesoValidator.can('VISTA_CAJA', 'LEER')")
@@ -106,6 +109,14 @@ public class ApoderadoController {
     public ResponseEntity<ApiResponse<Void>> reenviarInvitacion(@PathVariable Long id) {
         apoderadoService.reenviarInvitacion(id);
         return ResponseEntity.ok(new ApiResponse<>(true, "Invitación reenviada exitosamente", null));
+    }
+
+    @PostMapping("/resend-invitations")
+    @PreAuthorize("@accesoValidator.can('VISTA_CLIENTES', 'MODIFICAR')")
+    public ResponseEntity<ApiResponse<ReenvioMasivoInvitacionesResponse>> reenviarInvitacionesPendientes(
+            @RequestParam(required = false) Integer companyId) {
+        ReenvioMasivoInvitacionesResponse resultado = reenvioMasivoInvitacionesService.reenviarPendientes(companyId);
+        return ResponseEntity.ok(new ApiResponse<>(true, "Invitaciones reenviadas", resultado));
     }
 
     @PostMapping("/{id}/portal-access")
