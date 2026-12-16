@@ -12,6 +12,7 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import veterinaria.vargasvet.ClaveDePrueba;
 import veterinaria.vargasvet.domain.entity.Company;
 import veterinaria.vargasvet.domain.entity.PasswordResetToken;
 import veterinaria.vargasvet.domain.entity.Usuario;
@@ -55,6 +56,10 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 class UsuarioServiceImplPasswordRecoveryTest {
+
+    private static final String NUEVA_CLAVE = ClaveDePrueba.nueva();
+    private static final String MISMA_CLAVE = ClaveDePrueba.nueva();
+    private static final String TOKEN_VALIDO = ClaveDePrueba.nueva();
 
     @Mock UsuarioRepository usuarioRepository;
     @Mock CompanyRepository companyRepository;
@@ -123,7 +128,7 @@ class UsuarioServiceImplPasswordRecoveryTest {
 
     private PasswordResetToken tokenGuardado(Usuario usuario, boolean vencido) {
         return PasswordResetToken.builder()
-                .token(SecurityTokenUtils.hash("token-valido"))
+                .token(SecurityTokenUtils.hash(TOKEN_VALIDO))
                 .usuario(usuario)
                 .company(company)
                 .expiryDate(vencido ? AppClock.now().minusMinutes(1) : AppClock.now().plusMinutes(30))
@@ -191,13 +196,13 @@ class UsuarioServiceImplPasswordRecoveryTest {
         Usuario usuario = usuario(true, true);
         UsuarioEmpresaCredencial credencial = credencial();
         PasswordResetToken token = tokenGuardado(usuario, false);
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO)))
                 .thenReturn(Optional.of(token));
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial));
-        when(passwordEncoder.matches("Nueva-Contrasena-123", "HASH_ACTUAL")).thenReturn(false);
-        when(passwordEncoder.encode("Nueva-Contrasena-123")).thenReturn("HASH_NUEVO");
+        when(passwordEncoder.matches(NUEVA_CLAVE, "HASH_ACTUAL")).thenReturn(false);
+        when(passwordEncoder.encode(NUEVA_CLAVE)).thenReturn("HASH_NUEVO");
 
-        service.resetPasswordWithToken(restablecimiento("token-valido", "Nueva-Contrasena-123"));
+        service.resetPasswordWithToken(restablecimiento(TOKEN_VALIDO, NUEVA_CLAVE));
 
         assertThat(credencial.getPassword()).isEqualTo("HASH_NUEVO");
         assertThat(credencial.isPasswordChanged()).isTrue();
@@ -210,10 +215,10 @@ class UsuarioServiceImplPasswordRecoveryTest {
     @Test
     void restablecerConTokenVencidoResponde404YNoCambiaNada() {
         Usuario usuario = usuario(true, true);
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO)))
                 .thenReturn(Optional.of(tokenGuardado(usuario, true)));
 
-        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento("token-valido", "Nueva-Contrasena-123")))
+        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento(TOKEN_VALIDO, NUEVA_CLAVE)))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("expirado");
 
@@ -225,7 +230,7 @@ class UsuarioServiceImplPasswordRecoveryTest {
     void restablecerConTokenInexistenteResponde404() {
         when(passwordResetTokenRepository.findByTokenForUpdate(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento("otro", "Nueva-Contrasena-123")))
+        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento("otro", NUEVA_CLAVE)))
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verifyNoInteractions(credencialRepository, accountLockoutService);
@@ -235,12 +240,12 @@ class UsuarioServiceImplPasswordRecoveryTest {
     void restablecerConLaMismaContrasenaActualSeRechazaYConservaElToken() {
         Usuario usuario = usuario(true, true);
         PasswordResetToken token = tokenGuardado(usuario, false);
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO)))
                 .thenReturn(Optional.of(token));
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial()));
-        when(passwordEncoder.matches("Misma-Contrasena-123", "HASH_ACTUAL")).thenReturn(true);
+        when(passwordEncoder.matches(MISMA_CLAVE, "HASH_ACTUAL")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento("token-valido", "Misma-Contrasena-123")))
+        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento(TOKEN_VALIDO, MISMA_CLAVE)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("diferente");
 
@@ -251,7 +256,7 @@ class UsuarioServiceImplPasswordRecoveryTest {
 
     private PasswordResetToken tokenDePlataforma(Usuario usuario) {
         return PasswordResetToken.builder()
-                .token(SecurityTokenUtils.hash("token-valido"))
+                .token(SecurityTokenUtils.hash(TOKEN_VALIDO))
                 .usuario(usuario)
                 .company(null)
                 .expiryDate(AppClock.now().plusMinutes(30))
@@ -268,20 +273,20 @@ class UsuarioServiceImplPasswordRecoveryTest {
     void restablecerLaContrasenaDePlataformaExigeElCodigoYLoVerificaAntesDeCambiarla() {
         Usuario usuario = usuario(true, true);
         UsuarioEmpresaCredencial credencial = credencialDePlataforma();
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO)))
                 .thenReturn(Optional.of(tokenDePlataforma(usuario)));
         when(credencialRepository.findByUsuarioIdAndCompanyIsNull(10)).thenReturn(Optional.of(credencial));
         when(segundoFactorPlataformaService.esCuentaDePlataforma(usuario)).thenReturn(true);
-        when(passwordEncoder.matches("Nueva-Contrasena-123", "HASH_ACTUAL")).thenReturn(false);
-        when(passwordEncoder.encode("Nueva-Contrasena-123")).thenReturn("HASH_NUEVO");
-        ResetPasswordRequest request = restablecimiento("token-valido", "Nueva-Contrasena-123");
+        when(passwordEncoder.matches(NUEVA_CLAVE, "HASH_ACTUAL")).thenReturn(false);
+        when(passwordEncoder.encode(NUEVA_CLAVE)).thenReturn("HASH_NUEVO");
+        ResetPasswordRequest request = restablecimiento(TOKEN_VALIDO, NUEVA_CLAVE);
         request.setCodigo("123456");
 
         service.resetPasswordWithToken(request);
 
         org.mockito.InOrder orden = org.mockito.Mockito.inOrder(segundoFactorPlataformaService, passwordEncoder, credencialRepository);
         orden.verify(segundoFactorPlataformaService).exigirCodigo(10, "123456");
-        orden.verify(passwordEncoder).matches("Nueva-Contrasena-123", "HASH_ACTUAL");
+        orden.verify(passwordEncoder).matches(NUEVA_CLAVE, "HASH_ACTUAL");
         orden.verify(credencialRepository).save(credencial);
         assertThat(credencial.getPassword()).isEqualTo("HASH_NUEVO");
     }
@@ -290,13 +295,13 @@ class UsuarioServiceImplPasswordRecoveryTest {
     void conUnCodigoRechazadoLaContrasenaDePlataformaNoCambiaNiSeCompara() {
         Usuario usuario = usuario(true, true);
         PasswordResetToken token = tokenDePlataforma(usuario);
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO)))
                 .thenReturn(Optional.of(token));
         when(credencialRepository.findByUsuarioIdAndCompanyIsNull(10)).thenReturn(Optional.of(credencialDePlataforma()));
         when(segundoFactorPlataformaService.esCuentaDePlataforma(usuario)).thenReturn(true);
         org.mockito.Mockito.doThrow(new IllegalArgumentException("El código de verificación no es correcto"))
                 .when(segundoFactorPlataformaService).exigirCodigo(10, "000000");
-        ResetPasswordRequest request = restablecimiento("token-valido", "Misma-Contrasena-123");
+        ResetPasswordRequest request = restablecimiento(TOKEN_VALIDO, MISMA_CLAVE);
         request.setCodigo("000000");
 
         assertThatThrownBy(() -> service.resetPasswordWithToken(request))
@@ -313,12 +318,12 @@ class UsuarioServiceImplPasswordRecoveryTest {
     @Test
     void restablecerLaContrasenaDeUnaClinicaNoPideElCodigoDeLaCuentaDePlataforma() {
         Usuario usuario = usuario(true, true);
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO)))
                 .thenReturn(Optional.of(tokenGuardado(usuario, false)));
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial()));
-        when(passwordEncoder.encode("Nueva-Contrasena-123")).thenReturn("HASH_NUEVO");
+        when(passwordEncoder.encode(NUEVA_CLAVE)).thenReturn("HASH_NUEVO");
 
-        service.resetPasswordWithToken(restablecimiento("token-valido", "Nueva-Contrasena-123"));
+        service.resetPasswordWithToken(restablecimiento(TOKEN_VALIDO, NUEVA_CLAVE));
 
         verifyNoInteractions(segundoFactorPlataformaService);
     }
@@ -348,13 +353,13 @@ class UsuarioServiceImplPasswordRecoveryTest {
         List<String> fueraDeLaTransaccion = new java.util.ArrayList<>();
         Usuario usuario = usuario(true, true);
         PasswordResetToken token = tokenGuardado(usuario, false);
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido"))).thenReturn(Optional.of(token));
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO))).thenReturn(Optional.of(token));
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial()));
-        when(passwordEncoder.matches("Nueva-Contrasena-123", "HASH_ACTUAL")).thenAnswer(i -> {
+        when(passwordEncoder.matches(NUEVA_CLAVE, "HASH_ACTUAL")).thenAnswer(i -> {
             (dentro[0] ? dentroDeLaTransaccion : fueraDeLaTransaccion).add("matches");
             return false;
         });
-        when(passwordEncoder.encode("Nueva-Contrasena-123")).thenAnswer(i -> {
+        when(passwordEncoder.encode(NUEVA_CLAVE)).thenAnswer(i -> {
             (dentro[0] ? dentroDeLaTransaccion : fueraDeLaTransaccion).add("encode");
             return "HASH_NUEVO";
         });
@@ -367,7 +372,7 @@ class UsuarioServiceImplPasswordRecoveryTest {
             return null;
         }).when(passwordResetTokenRepository).delete(any(PasswordResetToken.class));
 
-        service.resetPasswordWithToken(restablecimiento("token-valido", "Nueva-Contrasena-123"));
+        service.resetPasswordWithToken(restablecimiento(TOKEN_VALIDO, NUEVA_CLAVE));
 
         assertThat(fueraDeLaTransaccion).containsExactlyInAnyOrder("matches", "encode", "desbloqueo");
         assertThat(dentroDeLaTransaccion).containsExactly("borrar-token");
@@ -379,15 +384,15 @@ class UsuarioServiceImplPasswordRecoveryTest {
         Usuario usuario = usuario(true, true);
         UsuarioEmpresaCredencial credencial = credencial();
         PasswordResetToken token = tokenGuardado(usuario, false);
-        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido"))).thenReturn(Optional.of(token));
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash(TOKEN_VALIDO))).thenReturn(Optional.of(token));
         when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial));
-        when(passwordEncoder.matches("Nueva-Contrasena-123", "HASH_ACTUAL")).thenAnswer(i -> {
+        when(passwordEncoder.matches(NUEVA_CLAVE, "HASH_ACTUAL")).thenAnswer(i -> {
             credencial.setPassword("HASH_CAMBIADO_POR_OTRA_VIA");
             return false;
         });
-        when(passwordEncoder.encode("Nueva-Contrasena-123")).thenReturn("HASH_NUEVO");
+        when(passwordEncoder.encode(NUEVA_CLAVE)).thenReturn("HASH_NUEVO");
 
-        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento("token-valido", "Nueva-Contrasena-123")))
+        assertThatThrownBy(() -> service.resetPasswordWithToken(restablecimiento(TOKEN_VALIDO, NUEVA_CLAVE)))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("ya no es válido");
 
