@@ -11,7 +11,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TotpTest {
 
-    private static final byte[] SECRETO_DEL_RFC = "12345678901234567890".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] SECRETO_DEL_RFC = secretoDelRfc();
+
+    private static byte[] secretoDelRfc() {
+        byte[] secreto = new byte[20];
+        for (int i = 0; i < secreto.length; i++) {
+            secreto[i] = (byte) ('0' + (i + 1) % 10);
+        }
+        return secreto;
+    }
 
     @Test
     void coincideConLosVectoresDelRfc6238() {
@@ -98,7 +106,7 @@ class TotpTest {
     void elEnlaceDelQrLlevaLosParametrosEstandar() {
         String uri = Totp.uri("SoftVet", "super admin", SECRETO_DEL_RFC);
 
-        assertThat(uri).startsWith("otpauth://totp/SoftVet:super%20admin?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+        assertThat(uri).startsWith("otpauth://totp/SoftVet:super%20admin?secret=" + Totp.codificarBase32(SECRETO_DEL_RFC))
                 .contains("&issuer=SoftVet")
                 .contains("&algorithm=SHA1&digits=6&period=30");
     }

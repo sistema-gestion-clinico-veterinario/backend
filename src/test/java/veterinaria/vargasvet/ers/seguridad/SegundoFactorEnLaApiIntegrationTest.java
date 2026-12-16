@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import jakarta.servlet.http.Cookie;
+import veterinaria.vargasvet.ClaveDePrueba;
 import veterinaria.vargasvet.domain.entity.Role;
 import veterinaria.vargasvet.domain.enums.RolePurpose;
 import veterinaria.vargasvet.domain.enums.RoleScope;
@@ -53,6 +54,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class SegundoFactorEnLaApiIntegrationTest {
 
     private static final String RAIZ = "/auth/admin-login";
+    private static final String CLAVE_AJENA = ClaveDePrueba.nueva();
     private static final String INVALIDAS = "Credenciales inválidas";
 
     @Autowired private MockMvc mvc;
@@ -153,7 +155,7 @@ class SegundoFactorEnLaApiIntegrationTest {
     @Test
     void unCodigoIncorrectoDaElMismoErrorQueUnaContrasenaIncorrectaYNoEntregaSesion() throws Exception {
         MvcResult codigoMalo = iniciarSesion("con.factor", DosEmpresasSembradas.CLAVE, "000000");
-        MvcResult claveMala = iniciarSesion("con.factor", "otra-clave-distinta-1", codigosDeRecuperacion.get(3));
+        MvcResult claveMala = iniciarSesion("con.factor", CLAVE_AJENA, codigosDeRecuperacion.get(3));
         MvcResult cuentaInexistente = iniciarSesion("no.existe", DosEmpresasSembradas.CLAVE, "000000");
 
         for (MvcResult resultado : List.of(codigoMalo, claveMala, cuentaInexistente)) {
@@ -219,7 +221,7 @@ class SegundoFactorEnLaApiIntegrationTest {
         assertThat(enlace).startsWith("http://localhost:4200/admin/segundo-factor#token=");
         String token = enlace.substring(enlace.indexOf("#token=") + 7);
 
-        MvcResult claveMala = enviar(RAIZ + "/segundo-factor/iniciar", cuerpo("token", token, "password", "otra-clave-distinta-1"));
+        MvcResult claveMala = enviar(RAIZ + "/segundo-factor/iniciar", cuerpo("token", token, "password", CLAVE_AJENA));
         assertThat(claveMala.getResponse().getStatus()).isEqualTo(401);
 
         MvcResult inicio = enviar(RAIZ + "/segundo-factor/iniciar", cuerpo("token", token, "password", DosEmpresasSembradas.CLAVE));
@@ -273,7 +275,7 @@ class SegundoFactorEnLaApiIntegrationTest {
 
     @Test
     void restablecerLaContrasenaDePlataformaExigeUnCodigoValidoYLoGastaUnaVez() throws Exception {
-        String nueva = "Zafiro-Marino-Quebrado-2026!";
+        String nueva = ClaveDePrueba.nueva();
         String token = enlaceDeRestablecimientoPara("para.reset@softvet.test");
 
         MvcResult sinCodigo = enviar("/auth/reset-password", cuerpo("token", token, "newPassword", nueva));
@@ -292,7 +294,7 @@ class SegundoFactorEnLaApiIntegrationTest {
         MvcResult conLaNueva = iniciarSesion("para.reset", nueva, codigosParaReset.get(1));
         MvcResult conLaVieja = iniciarSesion("para.reset", DosEmpresasSembradas.CLAVE, codigosParaReset.get(2));
         MvcResult enlaceGastado = enviar("/auth/reset-password",
-                cuerpo("token", token, "newPassword", "Brisa-Cobalto-Lejana-2027!", "codigo", codigosParaReset.get(3)));
+                cuerpo("token", token, "newPassword", ClaveDePrueba.nueva(), "codigo", codigosParaReset.get(3)));
         assertThat(conLaNueva.getResponse().getStatus()).isEqualTo(200);
         assertThat(conLaVieja.getResponse().getStatus()).isEqualTo(401);
         assertThat(enlaceGastado.getResponse().getStatus()).isEqualTo(404);
@@ -308,7 +310,7 @@ class SegundoFactorEnLaApiIntegrationTest {
         MvcResult sinCodigo = cambiarCorreo(cookies, null);
         MvcResult codigoMalo = cambiarCorreo(cookies, "000000");
         MvcResult claveMala = enviarConSesion("/auth/email-change/request", cookies,
-                cuerpo("currentPassword", "otra-clave-distinta-1", "newEmail", "nuevo.plataforma@softvet.test",
+                cuerpo("currentPassword", CLAVE_AJENA, "newEmail", "nuevo.plataforma@softvet.test",
                         "codigo", codigosParaCorreo.get(4)));
         MvcResult conCodigo = cambiarCorreo(cookies, codigosParaCorreo.get(1));
         MvcResult repetido = cambiarCorreo(cookies, codigosParaCorreo.get(1));
@@ -361,11 +363,12 @@ class SegundoFactorEnLaApiIntegrationTest {
         String url = (String) enviados.getValue().getModel().get("resetUrl");
         String token = url.substring(url.indexOf("#token=") + 7);
 
-        MvcResult restablecida = enviar("/auth/reset-password", cuerpo("token", token, "newPassword", "Zafiro-Marino-Quebrado-2026!"));
+        String nueva = ClaveDePrueba.nueva();
+        MvcResult restablecida = enviar("/auth/reset-password", cuerpo("token", token, "newPassword", nueva));
 
         assertThat(restablecida.getResponse().getStatus()).as(restablecida.getResponse().getContentAsString()).isEqualTo(200);
         MvcResult conLaNueva = enviar("/auth/login", cuerpo("slug", clinica.slug(), "username", "sinpermisos.tks",
-                "password", "Zafiro-Marino-Quebrado-2026!"));
+                "password", nueva));
         assertThat(conLaNueva.getResponse().getStatus()).as(conLaNueva.getResponse().getContentAsString()).isEqualTo(200);
     }
 
