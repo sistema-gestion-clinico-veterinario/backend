@@ -19,4 +19,9 @@ public class AdminLoginDTO {
     @Size(max = 72, message = "La contrasena no debe superar 72 caracteres")
     @lombok.ToString.Exclude
     private String password;
+
+    @NotBlank(message = "El código de verificación es obligatorio")
+    @Size(max = 20, message = "El código de verificación no es válido")
+    @lombok.ToString.Exclude
+    private String codigo;
 }

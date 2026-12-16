@@ -68,6 +68,7 @@ class UsuarioServiceImplPasswordRecoveryTest {
     @Mock PasswordPolicyService passwordPolicyService;
     @Mock SessionSecurityService sessionSecurityService;
     @Mock AccountLockoutService accountLockoutService;
+    @Mock veterinaria.vargasvet.service.SegundoFactorPlataformaService segundoFactorPlataformaService;
 
     @Spy org.springframework.transaction.support.TransactionOperations transacciones =
             org.springframework.transaction.support.TransactionOperations.withoutTransaction();
@@ -246,6 +247,80 @@ class UsuarioServiceImplPasswordRecoveryTest {
         verify(credencialRepository, never()).save(any());
         verify(passwordResetTokenRepository, never()).delete(any(PasswordResetToken.class));
         verifyNoInteractions(accountLockoutService, sessionSecurityService);
+    }
+
+    private PasswordResetToken tokenDePlataforma(Usuario usuario) {
+        return PasswordResetToken.builder()
+                .token(SecurityTokenUtils.hash("token-valido"))
+                .usuario(usuario)
+                .company(null)
+                .expiryDate(AppClock.now().plusMinutes(30))
+                .build();
+    }
+
+    private UsuarioEmpresaCredencial credencialDePlataforma() {
+        UsuarioEmpresaCredencial credencial = credencial();
+        credencial.setCompany(null);
+        return credencial;
+    }
+
+    @Test
+    void restablecerLaContrasenaDePlataformaExigeElCodigoYLoVerificaAntesDeCambiarla() {
+        Usuario usuario = usuario(true, true);
+        UsuarioEmpresaCredencial credencial = credencialDePlataforma();
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+                .thenReturn(Optional.of(tokenDePlataforma(usuario)));
+        when(credencialRepository.findByUsuarioIdAndCompanyIsNull(10)).thenReturn(Optional.of(credencial));
+        when(segundoFactorPlataformaService.esCuentaDePlataforma(usuario)).thenReturn(true);
+        when(passwordEncoder.matches("Nueva-Contrasena-123", "HASH_ACTUAL")).thenReturn(false);
+        when(passwordEncoder.encode("Nueva-Contrasena-123")).thenReturn("HASH_NUEVO");
+        ResetPasswordRequest request = restablecimiento("token-valido", "Nueva-Contrasena-123");
+        request.setCodigo("123456");
+
+        service.resetPasswordWithToken(request);
+
+        org.mockito.InOrder orden = org.mockito.Mockito.inOrder(segundoFactorPlataformaService, passwordEncoder, credencialRepository);
+        orden.verify(segundoFactorPlataformaService).exigirCodigo(10, "123456");
+        orden.verify(passwordEncoder).matches("Nueva-Contrasena-123", "HASH_ACTUAL");
+        orden.verify(credencialRepository).save(credencial);
+        assertThat(credencial.getPassword()).isEqualTo("HASH_NUEVO");
+    }
+
+    @Test
+    void conUnCodigoRechazadoLaContrasenaDePlataformaNoCambiaNiSeCompara() {
+        Usuario usuario = usuario(true, true);
+        PasswordResetToken token = tokenDePlataforma(usuario);
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+                .thenReturn(Optional.of(token));
+        when(credencialRepository.findByUsuarioIdAndCompanyIsNull(10)).thenReturn(Optional.of(credencialDePlataforma()));
+        when(segundoFactorPlataformaService.esCuentaDePlataforma(usuario)).thenReturn(true);
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("El código de verificación no es correcto"))
+                .when(segundoFactorPlataformaService).exigirCodigo(10, "000000");
+        ResetPasswordRequest request = restablecimiento("token-valido", "Misma-Contrasena-123");
+        request.setCodigo("000000");
+
+        assertThatThrownBy(() -> service.resetPasswordWithToken(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("código");
+
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(credencialRepository, never()).save(any());
+        verify(passwordResetTokenRepository, never()).delete(any(PasswordResetToken.class));
+        verifyNoInteractions(sessionSecurityService, accountLockoutService);
+    }
+
+    @Test
+    void restablecerLaContrasenaDeUnaClinicaNoPideElCodigoDeLaCuentaDePlataforma() {
+        Usuario usuario = usuario(true, true);
+        when(passwordResetTokenRepository.findByTokenForUpdate(SecurityTokenUtils.hash("token-valido")))
+                .thenReturn(Optional.of(tokenGuardado(usuario, false)));
+        when(credencialRepository.findByUsuarioIdAndCompanyId(10, 7)).thenReturn(Optional.of(credencial()));
+        when(passwordEncoder.encode("Nueva-Contrasena-123")).thenReturn("HASH_NUEVO");
+
+        service.resetPasswordWithToken(restablecimiento("token-valido", "Nueva-Contrasena-123"));
+
+        verifyNoInteractions(segundoFactorPlataformaService);
     }
 
     private boolean[] dentroDeLaTransaccion() {

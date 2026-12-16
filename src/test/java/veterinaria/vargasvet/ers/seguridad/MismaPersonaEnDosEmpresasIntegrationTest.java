@@ -46,6 +46,9 @@ class MismaPersonaEnDosEmpresasIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DosEmpresasSembradas sembrador;
     @Autowired private org.springframework.security.crypto.password.PasswordEncoder codificador;
+    @Autowired private veterinaria.vargasvet.repository.SegundoFactorPlataformaRepository segundoFactor;
+    @Autowired private veterinaria.vargasvet.repository.CodigoRecuperacionPlataformaRepository codigosDeRecuperacion;
+    @Autowired private veterinaria.vargasvet.security.CifradoSegundoFactor cifradoSegundoFactor;
 
     private DosEmpresasSembradas.Empresa p;
     private DosEmpresasSembradas.Empresa q;
@@ -177,9 +180,11 @@ class MismaPersonaEnDosEmpresasIntegrationTest {
         jdbc.update("INSERT INTO usuario_empresa_credencial (usuario_id, company_id, password, password_changed, credentials_version, activada_con_google, created_at, updated_at) "
                 + "VALUES (?, NULL, ?, TRUE, 0, FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", usuario, codificador.encode(DosEmpresasSembradas.CLAVE));
         jdbc.update("INSERT INTO usuario_por_rol (usuario_id, rol_id, company_id, created_at) VALUES (?, ?, NULL, CURRENT_TIMESTAMP)", usuario, rol);
+        String codigo = SegundoFactorDePrueba.sembrar(usuario, 1, segundoFactor, codigosDeRecuperacion, cifradoSegundoFactor).get(0);
         MvcResult resultado = mvc.perform(peticion(HttpMethod.POST, "/auth/admin-login", null, null)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"plataforma\",\"password\":\"" + DosEmpresasSembradas.CLAVE + "\"}"))
+                        .content("{\"username\":\"plataforma\",\"password\":\"" + DosEmpresasSembradas.CLAVE
+                                + "\",\"codigo\":\"" + codigo + "\"}"))
                 .andReturn();
         assertThat(resultado.getResponse().getStatus()).as("inicio de sesión de plataforma: "
                 + resultado.getResponse().getContentAsString()).isEqualTo(200);

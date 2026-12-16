@@ -96,6 +96,11 @@ class LoginConPoolPequenoIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private veterinaria.vargasvet.service.AuthenticationAuditService auditoria;
     @Autowired private veterinaria.vargasvet.repository.PasswordResetTokenRepository tokensDeRestablecimiento;
+    @Autowired private veterinaria.vargasvet.repository.SegundoFactorPlataformaRepository segundoFactor;
+    @Autowired private veterinaria.vargasvet.repository.CodigoRecuperacionPlataformaRepository codigosDeRecuperacion;
+    @Autowired private veterinaria.vargasvet.security.CifradoSegundoFactor cifradoSegundoFactor;
+
+    private List<String> codigosDePlataforma;
 
     private DosEmpresasSembradas.Empresa empresa;
 
@@ -149,6 +154,8 @@ class LoginConPoolPequenoIntegrationTest {
         asignacion.setUsuario(usuario);
         asignacion.setRol(rol);
         asignaciones.save(asignacion);
+        codigosDePlataforma = SegundoFactorDePrueba.sembrar(usuario.getId(), SESIONES_SIMULTANEAS,
+                segundoFactor, codigosDeRecuperacion, cifradoSegundoFactor);
     }
 
     @Test
@@ -173,6 +180,7 @@ class LoginConPoolPequenoIntegrationTest {
             AdminLoginDTO dto = new AdminLoginDTO();
             dto.setUsername("plataforma.prueba");
             dto.setPassword(DosEmpresasSembradas.CLAVE);
+            dto.setCodigo(codigosDePlataforma.get(i));
             return usuarioService.adminLogin(dto).getToken();
         });
 

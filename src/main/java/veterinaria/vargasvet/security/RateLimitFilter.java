@@ -29,6 +29,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final Set<String> AUTHENTICATION_POST_PATHS = Set.of(
             "/auth/login",
             "/auth/admin-login",
+            "/auth/admin-login/segundo-factor/iniciar",
+            "/auth/admin-login/segundo-factor/confirmar",
             "/auth/google/intent",
             "/auth/google/exchange",
             "/auth/google/reactivate"
@@ -36,6 +38,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Set<String> RECOVERY_POST_PATHS = Set.of(
             "/auth/forgot-password",
+            "/auth/admin-login/segundo-factor/solicitar",
             "/auth/reset-password",
             "/auth/validate-reset-token",
             "/auth/resend-verification",

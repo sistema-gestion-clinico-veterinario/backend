@@ -85,6 +85,7 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
     private final veterinaria.vargasvet.service.ConsentimientoDatosService consentimientoDatosService;
     private final veterinaria.vargasvet.service.SessionActivityService sessionActivityService;
     private final org.springframework.transaction.support.TransactionOperations transacciones;
+    private final veterinaria.vargasvet.service.SegundoFactorPlataformaService segundoFactorPlataformaService;
 
     private volatile String hashSenuelo;
 
@@ -240,6 +241,11 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         String normalizedGoogleEmail = normalizeSecurityIdentifier(googleEmail);
         if (!normalizedGoogleEmail.equalsIgnoreCase(usuario.getEmail())) {
             throw new veterinaria.vargasvet.exception.GoogleEmailMismatchException();
+        }
+
+        if (usuario.getUsuariosPorRol().stream()
+                .anyMatch(upr -> upr.getRol().getPurpose() == RolePurpose.PLATFORM_ADMIN)) {
+            throw new IllegalArgumentException("Esta cuenta se activa con contraseña, no con Google.");
         }
 
         if (assignedRoleNames(usuario, credencial.getCompany()).isEmpty()) {
@@ -896,6 +902,11 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
             throw new BadCredentialsException("Credenciales inválidas");
         }
 
+        if (!segundoFactorPlataformaService.verificar(usuario.getId(), adminLoginDTO.getCodigo())) {
+            authenticationAuditService.recordInvalidCredentials(usuario, username, attemptKey);
+            throw new BadCredentialsException("Credenciales inválidas");
+        }
+
         String hashActualizado = passwordEncoder.upgradeEncoding(hashAlmacenado)
                 ? passwordEncoder.encode(adminLoginDTO.getPassword())
                 : null;
@@ -1425,6 +1436,9 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         SolicitudDeRestablecimiento solicitud =
                 transacciones.execute(status -> prepararRestablecimiento(tokenHash, request));
 
+        if (solicitud.exigeSegundoFactor()) {
+            segundoFactorPlataformaService.exigirCodigo(solicitud.usuarioId(), request.getCodigo());
+        }
         if (passwordEncoder.matches(request.getNewPassword(), solicitud.hashActual())) {
             throw new IllegalArgumentException("La nueva contraseña debe ser diferente de la actual");
         }
@@ -1434,7 +1448,8 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
         accountLockoutService.clearLockout(claveDeBloqueo);
     }
 
-    private record SolicitudDeRestablecimiento(Long credencialId, String hashActual) {
+    private record SolicitudDeRestablecimiento(Long credencialId, String hashActual, Integer usuarioId,
+                                               boolean exigeSegundoFactor) {
     }
 
     private SolicitudDeRestablecimiento prepararRestablecimiento(String tokenHash,
@@ -1455,7 +1470,9 @@ public class UsuarioServiceImpl implements veterinaria.vargasvet.service.Usuario
 
         passwordPolicyService.validate(request.getNewPassword(), usuario.getEmail(),
                 usuario.getNombre(), usuario.getApellido());
-        return new SolicitudDeRestablecimiento(credencial.getId(), credencial.getPassword());
+        boolean exigeSegundoFactor = company == null && segundoFactorPlataformaService.esCuentaDePlataforma(usuario);
+        return new SolicitudDeRestablecimiento(credencial.getId(), credencial.getPassword(), usuario.getId(),
+                exigeSegundoFactor);
     }
 
     private String aplicarRestablecimiento(String tokenHash, SolicitudDeRestablecimiento solicitud, String hashNuevo) {

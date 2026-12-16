@@ -65,6 +65,7 @@ class UsuarioServiceImplLoginTest {
     @Mock EmpleadoRepository empleadoRepository;
     @Mock ApoderadoRepository apoderadoRepository;
     @Mock veterinaria.vargasvet.repository.UsuarioEmpresaCredencialRepository credencialRepository;
+    @Mock veterinaria.vargasvet.service.SegundoFactorPlataformaService segundoFactorPlataformaService;
 
     @Spy org.springframework.transaction.support.TransactionOperations transacciones =
             org.springframework.transaction.support.TransactionOperations.withoutTransaction();
@@ -197,6 +198,8 @@ class UsuarioServiceImplLoginTest {
         veterinaria.vargasvet.dto.request.AdminLoginDTO dto = new veterinaria.vargasvet.dto.request.AdminLoginDTO();
         dto.setUsername("root");
         dto.setPassword("Password-123");
+        dto.setCodigo("123456");
+        when(segundoFactorPlataformaService.verificar(1, "123456")).thenReturn(true);
 
         assertThatThrownBy(() -> service.adminLogin(dto))
                 .isInstanceOf(BadCredentialsException.class)
@@ -204,6 +207,39 @@ class UsuarioServiceImplLoginTest {
 
         verify(authenticationAuditService).recordLoginFailure(
                 sinRol, "root", "rol de plataforma revocado durante el inicio de sesión");
+        verifyNoInteractions(tokenProvider);
+    }
+
+    @Test
+    void elAdministradorDePlataformaConContrasenaCorrectaPeroCodigoIncorrectoNoEntra() {
+        Usuario plataforma = usuarioValido();
+        plataforma.setId(1);
+        plataforma.setUsername("root");
+        veterinaria.vargasvet.domain.entity.Role rol = new veterinaria.vargasvet.domain.entity.Role();
+        rol.setId(1);
+        rol.setName("ROLE_ADMIN_PLATAFORMA");
+        rol.setActivo(true);
+        rol.setScope(veterinaria.vargasvet.domain.enums.RoleScope.PLATFORM);
+        rol.setPurpose(veterinaria.vargasvet.domain.enums.RolePurpose.PLATFORM_ADMIN);
+        veterinaria.vargasvet.domain.entity.UsuarioPorRol asignacion = new veterinaria.vargasvet.domain.entity.UsuarioPorRol();
+        asignacion.setUsuario(plataforma);
+        asignacion.setRol(rol);
+        plataforma.getUsuariosPorRol().add(asignacion);
+        when(usuarioRepository.findByUsernameAndCompanyIsNull("root")).thenReturn(Optional.of(plataforma));
+        when(credencialRepository.findByUsuarioIdAndCompanyIsNull(1)).thenReturn(Optional.of(credencialValida()));
+        when(passwordEncoder.matches("Password-123", "hash-almacenado")).thenReturn(true);
+        when(segundoFactorPlataformaService.verificar(1, "000000")).thenReturn(false);
+        veterinaria.vargasvet.dto.request.AdminLoginDTO dto = new veterinaria.vargasvet.dto.request.AdminLoginDTO();
+        dto.setUsername("root");
+        dto.setPassword("Password-123");
+        dto.setCodigo("000000");
+
+        assertThatThrownBy(() -> service.adminLogin(dto))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessage("Credenciales inválidas");
+
+        verify(authenticationAuditService).recordInvalidCredentials(eq(plataforma), eq("root"), anyString());
+        verify(accountLockoutService, never()).registerSuccessfulLogin(anyString());
         verifyNoInteractions(tokenProvider);
     }
 

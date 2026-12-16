@@ -71,6 +71,7 @@ public class EmailChangeService {
     private final EmpleadoRepository empleadoRepository;
     private final ApoderadoRepository apoderadoRepository;
     private final MascotaRepository mascotaRepository;
+    private final SegundoFactorPlataformaService segundoFactorPlataformaService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -137,6 +138,9 @@ public class EmailChangeService {
         }
         if (emailEnUsoEnLaMismaEmpresa(usuario, newEmail)) {
             throw new IllegalArgumentException("El nuevo correo no está disponible");
+        }
+        if (segundoFactorPlataformaService.esCuentaDePlataforma(usuario)) {
+            segundoFactorPlataformaService.exigirCodigo(usuario.getId(), dto.getCodigo());
         }
 
         // La empresa de LA SESION ACTIVA (no Usuario.company, esa cache legacy puede
