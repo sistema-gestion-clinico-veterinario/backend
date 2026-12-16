@@ -9,6 +9,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import veterinaria.vargasvet.ClaveDePrueba;
 import veterinaria.vargasvet.domain.entity.Company;
 import veterinaria.vargasvet.domain.entity.RefreshToken;
 import veterinaria.vargasvet.domain.entity.Role;
@@ -60,7 +61,7 @@ import static org.mockito.Mockito.when;
 @DataJpaTest
 class SegundoFactorPlataformaIntegrationTest {
 
-    private static final String CLAVE = "Clave-de-prueba-2026";
+    private static final String CLAVE = ClaveDePrueba.nueva();
 
     @Autowired private SegundoFactorPlataformaRepository factores;
     @Autowired private CodigoRecuperacionPlataformaRepository recuperacion;
@@ -350,7 +351,7 @@ class SegundoFactorPlataformaIntegrationTest {
         Usuario usuario = cuenta(RolePurpose.PLATFORM_ADMIN);
         String token = enlaceEnviadoA(usuario);
 
-        assertThatThrownBy(() -> servicio.iniciar(token, "otra-clave-distinta"))
+        assertThatThrownBy(() -> servicio.iniciar(token, ClaveDePrueba.nueva()))
                 .isInstanceOf(BadCredentialsException.class);
 
         verify(bloqueo).registerFailedAttempt("platform:account:" + usuario.getId());
