@@ -262,6 +262,7 @@ public class JWTFilter extends GenericFilterBean {
 
         return path.equals("/auth/login")
                 || path.equals("/auth/admin-login")
+                || path.startsWith("/auth/admin-login/segundo-factor/")
                 || path.equals("/auth/refresh")
                 || path.equals("/auth/logout")
                 || path.equals("/auth/forgot-password")

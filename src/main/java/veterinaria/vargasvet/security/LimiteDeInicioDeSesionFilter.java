@@ -23,6 +23,8 @@ public class LimiteDeInicioDeSesionFilter extends OncePerRequestFilter {
     private static final Set<String> RUTAS_POST = Set.of(
             "/auth/login",
             "/auth/admin-login",
+            "/auth/admin-login/segundo-factor/iniciar",
+            "/auth/admin-login/segundo-factor/confirmar",
             "/auth/google/reactivate");
 
     private static final Set<String> RUTAS_GET = Set.of("/auth/google/callback");

@@ -17,4 +17,8 @@ public class RequestEmailChangeDTO {
     @Email(message = "El nuevo correo no es válido")
     @Size(max = 254, message = "El nuevo correo es demasiado largo")
     private String newEmail;
+
+    @Size(max = 20, message = "El código de verificación no es válido")
+    @lombok.ToString.Exclude
+    private String codigo;
 }

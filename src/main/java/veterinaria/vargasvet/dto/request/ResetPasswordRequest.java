@@ -16,4 +16,8 @@ public class ResetPasswordRequest {
     @StrongPassword
     @lombok.ToString.Exclude
     private String newPassword;
+
+    @Size(max = 20, message = "El código de verificación no es válido")
+    @lombok.ToString.Exclude
+    private String codigo;
 }

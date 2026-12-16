@@ -54,6 +54,21 @@ public class SessionSecurityService {
     }
 
     @Transactional
+    public void invalidarSesionesDePlataforma(UsuarioEmpresaCredencial credencialDePlataforma) {
+        if (credencialDePlataforma.getCompany() != null) {
+            throw new IllegalArgumentException("La credencial indicada no es la de plataforma");
+        }
+        credencialDePlataforma.setCredentialsVersion(credencialDePlataforma.getCredentialsVersion() + 1L);
+        credencialRepository.save(credencialDePlataforma);
+        List<RefreshToken> activos = refreshTokenRepository
+                .findAllByUsuarioAndCompanyIsNullAndRevokedAtIsNull(credencialDePlataforma.getUsuario());
+        Instant revocadoEn = AppClock.instantNow();
+        activos.forEach(token -> token.setRevokedAt(revocadoEn));
+        refreshTokenRepository.saveAll(activos);
+        closeRealtimeConnections(activos);
+    }
+
+    @Transactional
     public void revokeRefreshTokens(Usuario usuario, Instant revokedAt) {
         List<RefreshToken> activeTokens = refreshTokenRepository
                 .findAllByUsuarioAndRevokedAtIsNull(usuario);

@@ -40,6 +40,8 @@ class RateLimitFilterAuthenticationTest {
     @ValueSource(strings = {
             "/api/v1/auth/login",
             "/api/v1/auth/admin-login",
+            "/api/v1/auth/admin-login/segundo-factor/iniciar",
+            "/api/v1/auth/admin-login/segundo-factor/confirmar",
             "/api/v1/auth/google/intent",
             "/api/v1/auth/google/exchange",
             "/api/v1/auth/google/reactivate"
@@ -59,6 +61,7 @@ class RateLimitFilterAuthenticationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "/api/v1/auth/forgot-password",
+            "/api/v1/auth/admin-login/segundo-factor/solicitar",
             "/api/v1/auth/reset-password",
             "/api/v1/auth/resend-verification",
             "/api/v1/auth/resend-verification-by-token",

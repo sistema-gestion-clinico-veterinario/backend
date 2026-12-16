@@ -76,6 +76,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     List<RefreshToken> findAllByUsuarioAndRevokedAtIsNull(Usuario usuario);
     List<RefreshToken> findAllByUsuarioAndCompanyAndRevokedAtIsNull(Usuario usuario, Company company);
+    List<RefreshToken> findAllByUsuarioAndCompanyIsNullAndRevokedAtIsNull(Usuario usuario);
 
     /** Bloquea la sesión mientras se reemplaza, para que dos cambios simultáneos no abran dos sesiones nuevas. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
