@@ -57,6 +57,7 @@ class EmailChangeServiceTest {
     @Mock veterinaria.vargasvet.repository.ApoderadoRepository apoderadoRepository;
     @Mock veterinaria.vargasvet.repository.MascotaRepository mascotaRepository;
     @Mock jakarta.persistence.EntityManager entityManager;
+    @Mock SegundoFactorPlataformaService segundoFactorPlataformaService;
 
     @InjectMocks EmailChangeService service;
 
@@ -113,6 +114,82 @@ class EmailChangeServiceTest {
         assertEquals(64, saved.getNewEmailTokenHash().length());
         assertNotEquals(saved.getOldEmailTokenHash(), saved.getNewEmailTokenHash());
         verify(sessionSecurityService, never()).invalidateAllSessions(any());
+        verify(segundoFactorPlataformaService, never()).exigirCodigo(any(), any());
+    }
+
+    private RequestEmailChangeDTO pedidoDeCambio(String codigo) {
+        RequestEmailChangeDTO dto = new RequestEmailChangeDTO();
+        dto.setCurrentPassword("CurrentPassword-123");
+        dto.setNewEmail("nuevo@example.com");
+        dto.setCodigo(codigo);
+        return dto;
+    }
+
+    private UsuarioEmpresaCredencial credencialDePlataforma() {
+        UsuarioEmpresaCredencial credencial = new UsuarioEmpresaCredencial();
+        credencial.setPassword("bcrypt-hash");
+        credencial.setPasswordChanged(true);
+        return credencial;
+    }
+
+    @Test
+    void laCuentaDePlataformaDebeDarElCodigoAntesDeQueSeGuardeLaSolicitud() {
+        Usuario usuario = activeUser();
+        RequestEmailChangeDTO dto = pedidoDeCambio("123456");
+        when(usuarioRepository.findById(usuario.getId())).thenReturn(Optional.of(usuario));
+        when(credencialRepository.findByUsuarioIdAndCompanyIsNull(usuario.getId()))
+                .thenReturn(Optional.of(credencialDePlataforma()));
+        when(passwordEncoder.matches(dto.getCurrentPassword(), "bcrypt-hash")).thenReturn(true);
+        when(segundoFactorPlataformaService.esCuentaDePlataforma(usuario)).thenReturn(true);
+        when(emailService.createMail(anyString(), anyString(), any())).thenReturn(new Mail());
+
+        try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentCompanyId).thenReturn(null);
+            service.requestChange(usuario.getId(), dto);
+        }
+
+        InOrder orden = inOrder(segundoFactorPlataformaService, emailChangeRequestRepository);
+        orden.verify(segundoFactorPlataformaService).exigirCodigo(10, "123456");
+        orden.verify(emailChangeRequestRepository).save(any(EmailChangeRequest.class));
+    }
+
+    @Test
+    void conUnCodigoRechazadoLaCuentaDePlataformaNoGuardaSolicitudNiEnviaCorreos() {
+        Usuario usuario = activeUser();
+        RequestEmailChangeDTO dto = pedidoDeCambio("000000");
+        when(usuarioRepository.findById(usuario.getId())).thenReturn(Optional.of(usuario));
+        when(credencialRepository.findByUsuarioIdAndCompanyIsNull(usuario.getId()))
+                .thenReturn(Optional.of(credencialDePlataforma()));
+        when(passwordEncoder.matches(dto.getCurrentPassword(), "bcrypt-hash")).thenReturn(true);
+        when(segundoFactorPlataformaService.esCuentaDePlataforma(usuario)).thenReturn(true);
+        doThrow(new IllegalArgumentException("El código de verificación no es correcto"))
+                .when(segundoFactorPlataformaService).exigirCodigo(10, "000000");
+
+        try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentCompanyId).thenReturn(null);
+            assertThrows(IllegalArgumentException.class, () -> service.requestChange(usuario.getId(), dto));
+        }
+
+        verify(emailChangeRequestRepository, never()).save(any());
+        verifyNoInteractions(emailService);
+    }
+
+    @Test
+    void sinLaContrasenaActualNoSePideNiSeGastaElCodigoDeLaCuentaDePlataforma() {
+        Usuario usuario = activeUser();
+        RequestEmailChangeDTO dto = pedidoDeCambio("123456");
+        when(usuarioRepository.findById(usuario.getId())).thenReturn(Optional.of(usuario));
+        when(credencialRepository.findByUsuarioIdAndCompanyIsNull(usuario.getId()))
+                .thenReturn(Optional.of(credencialDePlataforma()));
+        when(passwordEncoder.matches(dto.getCurrentPassword(), "bcrypt-hash")).thenReturn(false);
+
+        try (MockedStatic<SecurityUtils> security = mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentCompanyId).thenReturn(null);
+            assertThrows(org.springframework.security.authentication.BadCredentialsException.class,
+                    () -> service.requestChange(usuario.getId(), dto));
+        }
+
+        verify(segundoFactorPlataformaService, never()).exigirCodigo(any(), any());
     }
 
     @Test

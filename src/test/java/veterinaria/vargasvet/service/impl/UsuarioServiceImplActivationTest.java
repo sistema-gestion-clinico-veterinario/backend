@@ -318,6 +318,28 @@ class UsuarioServiceImplActivationTest {
         verifyNoInteractions(authenticationAuditService);
     }
 
+    @Test
+    void activacionConGoogleRechazaUnaCuentaDePlataformaYNoEntregaSesion() {
+        Usuario plataforma = conTokenVigente(pendiente(10, "ana@example.test"));
+        veterinaria.vargasvet.domain.entity.Role rol = new veterinaria.vargasvet.domain.entity.Role();
+        rol.setPurpose(veterinaria.vargasvet.domain.enums.RolePurpose.PLATFORM_ADMIN);
+        veterinaria.vargasvet.domain.entity.UsuarioPorRol asignacion = new veterinaria.vargasvet.domain.entity.UsuarioPorRol();
+        asignacion.setUsuario(plataforma);
+        asignacion.setRol(rol);
+        plataforma.getUsuariosPorRol().add(asignacion);
+        veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial credencial =
+                new veterinaria.vargasvet.domain.entity.UsuarioEmpresaCredencial();
+        when(usuarioRepository.findByVerificationTokenForUpdate(anyString())).thenReturn(Optional.of(plataforma));
+        when(credencialRepository.findAllByUsuarioId(10)).thenReturn(List.of(credencial));
+
+        assertThatThrownBy(() -> service.activateAccountWithGoogle("token", "Ana@Example.test"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("contraseña");
+
+        assertThat(plataforma.isActivo()).isFalse();
+        verify(usuarioRepository, never()).save(any());
+    }
+
     private Usuario conEnlaceVencido(Usuario usuario) {
         usuario.setVerificationToken("hash-vencido");
         usuario.setVerificationTokenExpiresAt(AppClock.now().minusHours(2));

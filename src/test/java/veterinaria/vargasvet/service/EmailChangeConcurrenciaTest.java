@@ -115,7 +115,7 @@ class EmailChangeConcurrenciaTest {
                 mock(SessionSecurityService.class), mock(AuditLogService.class), mock(SharedRateLimitService.class),
                 credencialRepository, companyRepository, membership, usuarioPorRolRepository,
                 mock(PasswordResetTokenRepository.class), mock(EmpleadoRepository.class),
-                mock(ApoderadoRepository.class), mock(MascotaRepository.class));
+                mock(ApoderadoRepository.class), mock(MascotaRepository.class), mock(SegundoFactorPlataformaService.class));
         ReflectionTestUtils.setField(service, "frontendUrl", "https://frontend.test");
         ReflectionTestUtils.setField(service, "defaultCompanyName", "Veterinaria");
         ReflectionTestUtils.setField(service, "administrativeValidityHours", 24L);

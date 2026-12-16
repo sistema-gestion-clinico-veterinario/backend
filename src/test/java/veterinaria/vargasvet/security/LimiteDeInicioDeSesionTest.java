@@ -87,6 +87,8 @@ class LimiteDeInicioDeSesionTest {
         LimiteDeInicioDeSesionFilter filtro = new LimiteDeInicioDeSesionFilter(10, 0, 100);
         assertThat(filtro.aplica(peticion("POST", "/api/v1/auth/login"))).isTrue();
         assertThat(filtro.aplica(peticion("POST", "/api/v1/auth/admin-login"))).isTrue();
+        assertThat(filtro.aplica(peticion("POST", "/api/v1/auth/admin-login/segundo-factor/iniciar"))).isTrue();
+        assertThat(filtro.aplica(peticion("POST", "/api/v1/auth/admin-login/segundo-factor/confirmar"))).isTrue();
         assertThat(filtro.aplica(peticion("POST", "/api/v1/auth/google/reactivate"))).isTrue();
         assertThat(filtro.aplica(peticion("GET", "/api/v1/auth/google/callback"))).isTrue();
         assertThat(filtro.aplica(peticion("GET", "/api/v1/auth/login"))).isFalse();

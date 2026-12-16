@@ -63,6 +63,9 @@ public class WebSecurityConfig {
                         .requestMatchers(
                                 "/auth/login",
                                 "/auth/admin-login",
+                                "/auth/admin-login/segundo-factor/solicitar",
+                                "/auth/admin-login/segundo-factor/iniciar",
+                                "/auth/admin-login/segundo-factor/confirmar",
                                 "/auth/account/reactivate",
                                 "/auth/google/intent",
                                 "/auth/google/start",

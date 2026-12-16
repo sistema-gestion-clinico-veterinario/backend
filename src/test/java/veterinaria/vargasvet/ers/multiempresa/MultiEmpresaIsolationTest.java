@@ -177,7 +177,8 @@ class MultiEmpresaIsolationTest {
                 accountClosureGuard,
                 org.mockito.Mockito.mock(veterinaria.vargasvet.service.ConsentimientoDatosService.class),
                 mock(veterinaria.vargasvet.service.SessionActivityService.class),
-                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
+                mock(veterinaria.vargasvet.service.SegundoFactorPlataformaService.class));
 
         veterinaria.vargasvet.service.RoleAssignmentService roleAssignmentService =
                 new veterinaria.vargasvet.service.RoleAssignmentService(
